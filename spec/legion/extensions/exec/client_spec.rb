@@ -58,6 +58,40 @@ RSpec.describe Legion::Extensions::Exec::Client do
         .and_return(success_result.merge(stdout: ''))
       expect { client.status(path: '/tmp/repo') }.not_to raise_error
     end
+
+    it 'can call diff' do
+      expect { client.diff(path: '/tmp/repo') }.not_to raise_error
+    end
+
+    it 'can call branch' do
+      expect { client.branch(path: '/tmp/repo') }.not_to raise_error
+    end
+
+    it 'can call log' do
+      expect { client.log(path: '/tmp/repo') }.not_to raise_error
+    end
+
+    it 'can call show' do
+      expect { client.show(path: '/tmp/repo') }.not_to raise_error
+    end
+  end
+
+  describe 'Filesystem module inclusion' do
+    it 'can call pwd' do
+      expect { client.pwd(path: '/tmp/repo') }.not_to raise_error
+    end
+
+    it 'can call ls' do
+      expect { client.ls(path: '/tmp/repo') }.not_to raise_error
+    end
+
+    it 'can call mkdir' do
+      expect { client.mkdir(path: '/tmp/new') }.not_to raise_error
+    end
+
+    it 'can call cat' do
+      expect { client.cat(path: '/tmp/file.txt') }.not_to raise_error
+    end
   end
 
   describe 'Bundler module inclusion' do

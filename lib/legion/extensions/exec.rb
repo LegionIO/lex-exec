@@ -1,6 +1,44 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+
+unless defined?(Legion::Extensions::Definitions)
+  module Legion
+    module Extensions
+      module Definitions
+        DEFAULTS = {
+          remote_invocable: true,
+          mcp_exposed:      true,
+          idempotent:       false,
+          risk_tier:        :standard,
+          tags:             [],
+          requires:         [],
+          inputs:           {},
+          outputs:          {}
+        }.freeze
+
+        def definition(method_name, **opts)
+          own_definitions[method_name.to_sym] = DEFAULTS.merge(opts)
+        end
+
+        def definitions
+          own_definitions.dup
+        end
+
+        def definition_for(method_name)
+          definitions[method_name.to_sym]
+        end
+
+        private
+
+        def own_definitions
+          @own_definitions ||= {}
+        end
+      end
+    end
+  end
+end
+
 require_relative 'exec/version'
 require_relative 'exec/helpers/constants'
 require_relative 'exec/helpers/sandbox'
@@ -12,6 +50,7 @@ require_relative 'exec/helpers/repo_materializer'
 require_relative 'exec/runners/shell'
 require_relative 'exec/runners/git'
 require_relative 'exec/runners/bundler'
+require_relative 'exec/runners/filesystem'
 require_relative 'exec/client'
 
 module Legion

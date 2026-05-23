@@ -8,7 +8,24 @@ module Legion
     module Exec
       module Runners
         module Shell
+          extend Legion::Extensions::Definitions
           extend self
+
+          def self.trigger_words
+            %w[shell command exec execute terminal bash run]
+          end
+
+          definition :execute,
+                     desc:          'Execute an allowlisted shell command in a working directory',
+                     mcp_prefix:    'exec.shell.execute',
+                     mcp_category:  'exec_shell',
+                     mcp_tier:      :standard,
+                     inputs:        { properties: { command: { type: 'string' },
+                                                    cwd:     { type: 'string' },
+                                                    timeout: { type: 'integer' },
+                                                    env:     { type: 'object' } },
+                                      required:   ['command'] },
+                     trigger_words: %w[shell command execute run terminal]
 
           def execute(command:, cwd: Dir.pwd, timeout: Helpers::Constants::DEFAULT_TIMEOUT, env: {}, **)
             check = default_sandbox.allowed?(command)
@@ -57,6 +74,15 @@ module Legion
               truncated:   truncated
             }
           end
+
+          definition :audit,
+                     desc:          'Return recent shell execution audit entries and aggregate stats',
+                     mcp_prefix:    'exec.shell.audit',
+                     mcp_category:  'exec_shell',
+                     mcp_tier:      :standard,
+                     idempotent:    true,
+                     inputs:        { properties: { limit: { type: 'integer' } } },
+                     trigger_words: %w[audit history shell executions]
 
           def audit(limit: 50, **)
             { success: true, entries: audit_log.entries(limit: limit), stats: audit_log.stats }

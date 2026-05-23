@@ -43,19 +43,25 @@ RSpec.describe Legion::Extensions::Exec::Runners::Git do
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
         .with(command: 'git add lib/a.rb lib/b.rb', cwd: '/tmp/repo')
     end
+
+    it 'shellescapes file paths' do
+      runner.add(path: '/tmp/repo', files: ['file with space.rb'])
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git add file\\ with\\ space.rb', cwd: '/tmp/repo')
+    end
   end
 
   describe '.commit' do
     it 'runs git commit with the message' do
       runner.commit(path: '/tmp/repo', message: 'add feature')
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: "git commit -m 'add feature'", cwd: '/tmp/repo')
+        .with(command: 'git commit -m add\\ feature', cwd: '/tmp/repo')
     end
 
     it 'escapes single quotes in the message' do
       runner.commit(path: '/tmp/repo', message: "fix it's broken")
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute) do |args|
-        expect(args[:command]).to include('fix it')
+        expect(args[:command]).to eq("git commit -m fix\\ it\\'s\\ broken")
       end
     end
   end
@@ -71,6 +77,12 @@ RSpec.describe Legion::Extensions::Exec::Runners::Git do
       runner.push(path: '/tmp/repo', remote: 'origin', branch: 'main', set_upstream: true)
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
         .with(command: 'git push -u origin main', cwd: '/tmp/repo')
+    end
+
+    it 'pushes a named remote and branch without upstream when provided' do
+      runner.push(path: '/tmp/repo', remote: 'origin', branch: 'feature/test')
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git push origin feature/test', cwd: '/tmp/repo')
     end
   end
 
@@ -147,8 +159,58 @@ RSpec.describe Legion::Extensions::Exec::Runners::Git do
     it 'includes description' do
       runner.create_repo(name: 'myext', description: 'my description')
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute) do |args|
-        expect(args[:command]).to include('my description')
+        expect(args[:command]).to include('my\\ description')
       end
+    end
+  end
+
+  describe '.diff' do
+    it 'runs git diff by default' do
+      runner.diff(path: '/tmp/repo')
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git diff', cwd: '/tmp/repo')
+    end
+
+    it 'runs staged diff for cached changes' do
+      runner.diff(path: '/tmp/repo', staged: true)
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git diff --cached', cwd: '/tmp/repo')
+    end
+
+    it 'supports ref and file filters' do
+      runner.diff(path: '/tmp/repo', ref: 'main...HEAD', files: ['lib/foo bar.rb'])
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git diff main...HEAD -- lib/foo\\ bar.rb', cwd: '/tmp/repo')
+    end
+  end
+
+  describe '.branch' do
+    it 'lists local branches' do
+      runner.branch(path: '/tmp/repo')
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git branch', cwd: '/tmp/repo')
+    end
+
+    it 'lists all branches' do
+      runner.branch(path: '/tmp/repo', all: true)
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git branch --all', cwd: '/tmp/repo')
+    end
+  end
+
+  describe '.log' do
+    it 'shows recent commits on one line by default' do
+      runner.log(path: '/tmp/repo')
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git log --max-count=20 --oneline', cwd: '/tmp/repo')
+    end
+  end
+
+  describe '.show' do
+    it 'shows HEAD by default' do
+      runner.show(path: '/tmp/repo')
+      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
+        .with(command: 'git show HEAD', cwd: '/tmp/repo')
     end
   end
 

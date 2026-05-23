@@ -38,8 +38,69 @@ module Legion
           Runners::Git.status(path: path)
         end
 
+        def diff(path: @base_path, **)
+          Runners::Git.diff(path: path, **)
+        end
+
+        def branch(path: @base_path, **)
+          Runners::Git.branch(path: path, **)
+        end
+
+        def log(path: @base_path, **)
+          Runners::Git.log(path: path, **)
+        end
+
+        def show(path: @base_path, **)
+          Runners::Git.show(path: path, **)
+        end
+
         def create_repo(**)
           Runners::Git.create_repo(**)
+        end
+
+        # Filesystem delegation
+        def pwd(path: @base_path, **)
+          Runners::Filesystem.pwd(path: path, **)
+        end
+
+        def ls(path: @base_path, **)
+          Runners::Filesystem.ls(path: path, **)
+        end
+
+        def mkdir(path:, **)
+          Runners::Filesystem.mkdir(path: path, **)
+        end
+
+        def touch(path:, **)
+          Runners::Filesystem.touch(path: path, **)
+        end
+
+        def cat(path:, **)
+          Runners::Filesystem.cat(path: path, **)
+        end
+
+        def head(path:, **)
+          Runners::Filesystem.head(path: path, **)
+        end
+
+        def tail(path:, **)
+          Runners::Filesystem.tail(path: path, **)
+        end
+
+        def wc(path:, **)
+          Runners::Filesystem.wc(path: path, **)
+        end
+
+        def cp(source:, destination:, **)
+          Runners::Filesystem.cp(source: source, destination: destination, **)
+        end
+
+        def mv(source:, destination:, **)
+          Runners::Filesystem.mv(source: source, destination: destination, **)
+        end
+
+        def rm(path:, **)
+          Runners::Filesystem.rm(path: path, **)
         end
 
         # Bundler delegation

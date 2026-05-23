@@ -18,13 +18,14 @@ gem install lex-exec
 
 ## Overview
 
-`lex-exec` provides three runners:
+`lex-exec` provides four runners:
 
 - **Shell** - Execute arbitrary shell commands against an allowlist
-- **Git** - Common git operations (init, add, commit, push, status, create_repo)
+- **Git** - Common git operations (init, add, commit, push, status, diff, branch, log, show, create_repo)
+- **Filesystem** - Native wrappers for common file commands (`pwd`, `ls`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, `rm`)
 - **Bundler** - Run `bundle install`, `rspec`, and `rubocop` with structured output parsing
 
-All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
+All runner methods expose Legion definition metadata (`mcp_prefix`, category, inputs, idempotency, and trigger words) so the extension can be discovered as native tools. All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
 
 ## Allowlisted Commands
 
@@ -33,6 +34,7 @@ Only the following base commands are permitted:
 ```
 bundle  git  gh  ruby  rspec  rubocop
 ls  cat  mkdir  cp  mv  rm  touch  echo  wc  head  tail
+pwd  python3  pip3
 ```
 
 Commands not in this list are rejected before execution with `success: false, error: :blocked`.
@@ -94,7 +96,18 @@ client.add(files: ['lib/foo.rb', 'spec/foo_spec.rb'])
 client.commit(message: 'add foo runner')
 client.push(remote: 'origin', branch: 'main', set_upstream: true)
 client.status
+client.diff(staged: true)
+client.branch(all: true)
+client.log(max_count: 10)
+client.show(ref: 'HEAD')
 client.create_repo(name: 'lex-foo', org: 'LegionIO', description: 'foo extension', public: true)
+
+# Filesystem
+client.pwd
+client.ls(path: '/path/to/project', all: true, long: true)
+client.mkdir(path: '/path/to/project/tmp/reports')
+client.cat(path: '/path/to/project/README.md')
+client.head(path: '/path/to/project/CHANGELOG.md', lines: 20)
 
 # Bundler
 client.install
@@ -121,6 +134,12 @@ Legion::Extensions::Exec::Runners::Git.push(path: '/path/to/dir', remote: 'origi
 # Status (parses --porcelain output into structured form)
 Legion::Extensions::Exec::Runners::Git.status(path: '/path/to/dir')
 
+# Diff, branch, log, and show
+Legion::Extensions::Exec::Runners::Git.diff(path: '/path/to/dir', staged: true)
+Legion::Extensions::Exec::Runners::Git.branch(path: '/path/to/dir', all: true)
+Legion::Extensions::Exec::Runners::Git.log(path: '/path/to/dir', max_count: 20)
+Legion::Extensions::Exec::Runners::Git.show(path: '/path/to/dir', ref: 'HEAD')
+
 # Create GitHub repo via gh CLI
 Legion::Extensions::Exec::Runners::Git.create_repo(
   name:        'lex-myext',
@@ -128,6 +147,22 @@ Legion::Extensions::Exec::Runners::Git.create_repo(
   description: 'my extension',
   public:      true
 )
+```
+
+### Filesystem runner
+
+```ruby
+Legion::Extensions::Exec::Runners::Filesystem.pwd(path: '/path/to/project')
+Legion::Extensions::Exec::Runners::Filesystem.ls(path: '/path/to/project', all: true, long: true)
+Legion::Extensions::Exec::Runners::Filesystem.mkdir(path: '/path/to/project/tmp/reports')
+Legion::Extensions::Exec::Runners::Filesystem.touch(path: '/path/to/project/tmp/report.txt')
+Legion::Extensions::Exec::Runners::Filesystem.cat(path: '/path/to/project/README.md')
+Legion::Extensions::Exec::Runners::Filesystem.head(path: '/path/to/project/CHANGELOG.md', lines: 20)
+Legion::Extensions::Exec::Runners::Filesystem.tail(path: '/path/to/project/log/development.log', lines: 50)
+Legion::Extensions::Exec::Runners::Filesystem.wc(path: '/path/to/project/README.md')
+Legion::Extensions::Exec::Runners::Filesystem.cp(source: '/tmp/a.txt', destination: '/tmp/b.txt')
+Legion::Extensions::Exec::Runners::Filesystem.mv(source: '/tmp/b.txt', destination: '/tmp/c.txt')
+Legion::Extensions::Exec::Runners::Filesystem.rm(path: '/tmp/c.txt')
 ```
 
 ### Bundler runner
