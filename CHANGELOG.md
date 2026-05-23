@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.10] - 2026-05-23
+
+### Added
+- Runner definition metadata for Shell, Git, Bundler, and Filesystem operations.
+- Filesystem runner wrappers for common local commands including `pwd`, `ls`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, and `rm`.
+- Git runner wrappers for `diff`, `branch`, `log`, and `show`.
+
+### Changed
+- Shell-escape Git command arguments for staging, commits, repository creation, and filtered diffs.
+
 ## [0.1.9] - 2026-04-13
 
 ### Added

@@ -13,7 +13,7 @@ module Legion
 
           BASE_ALLOWED_COMMANDS = %w[
             bundle git gh ruby rspec rubocop ls cat mkdir cp mv rm touch echo wc head tail
-            python3 pip3
+            pwd python3 pip3
           ].freeze
 
           VENV_ALLOWED_COMMANDS = [
