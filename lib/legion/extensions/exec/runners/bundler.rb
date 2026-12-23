@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/exec/helpers/project_verification'
+
 module Legion
   module Extensions
     module Exec
@@ -11,6 +13,22 @@ module Legion
 
           def self.trigger_words
             %w[bundle bundler gem gems install rspec rubocop test lint]
+          end
+
+          definition :verify_project,
+                     desc:             'Check a trusted local Ruby project with its own frozen bundle',
+                     remote_invocable: false,
+                     mcp_exposed:      false,
+                     inputs:           { path: { type: :string, required: true } },
+                     outputs:          {
+                       success: { type: :boolean }, rspec: { type: :hash }, rubocop: { type: :hash },
+                       error: { type: :symbol }
+                     }
+
+          def verify_project(path:, **)
+            return { success: false, error: :local_only } if Legion::Extensions::Exec.remote_invocable? || Legion::Extensions::Exec.mcp_tools?
+
+            Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call
           end
 
           definition :install,

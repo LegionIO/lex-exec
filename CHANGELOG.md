@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.11] - 2026-12-23
+
+### Added
+- Verify an approved project with its own frozen bundle. The local check requires passing examples and clean lint, and reports missing, incomplete or timed-out checks as failures.
+- Respect host settings for Exec subscriptions and MCP discovery. Turning both off enables in-process project verification. Existing fleet defaults and runner signatures remain unchanged.
+
 ## [0.1.10] - 2026-05-23
 
 ### Added

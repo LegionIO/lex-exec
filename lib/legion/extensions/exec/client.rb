@@ -112,6 +112,10 @@ module Legion
           Runners::Bundler.exec_rspec(path: path, **)
         end
 
+        def verify_project(path: @base_path, **)
+          Legion::Extensions::Exec::Runners::Bundler.verify_project(path: path)
+        end
+
         def exec_rubocop(path: @base_path, **)
           Runners::Bundler.exec_rubocop(path: path, **)
         end
