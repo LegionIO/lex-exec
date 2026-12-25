@@ -63,10 +63,6 @@ module Legion
           Runners::Filesystem.pwd(path: path, **)
         end
 
-        def ls(path: @base_path, **)
-          Runners::Filesystem.ls(path: path, **)
-        end
-
         def mkdir(path:, **)
           Runners::Filesystem.mkdir(path: path, **)
         end
