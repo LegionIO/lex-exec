@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 require 'English'
+require 'rbconfig'
 
 module Legion
   module Extensions
     module Exec
       module Helpers
         class IsolatedRuby
-          RUBY = '/usr/bin/ruby'
+          RUBY = RbConfig.ruby
 
           def self.available?
             File.file?(RUBY) && File.executable?(RUBY)

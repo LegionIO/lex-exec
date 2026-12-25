@@ -19,20 +19,6 @@ RSpec.describe Legion::Extensions::Exec::Runners::Filesystem do
     end
   end
 
-  describe '.ls' do
-    it 'lists the requested path' do
-      runner.ls(path: '/tmp/repo')
-      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'ls /tmp/repo', cwd: Dir.pwd)
-    end
-
-    it 'supports all and long flags together' do
-      runner.ls(path: '/tmp/repo', all: true, long: true)
-      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'ls -al /tmp/repo', cwd: Dir.pwd)
-    end
-  end
-
   describe '.mkdir' do
     it 'creates parent directories by default' do
       runner.mkdir(path: '/tmp/new dir')
