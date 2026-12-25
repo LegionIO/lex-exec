@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/exec/helpers/project_verification'
+require 'legion/extensions/exec/helpers/project_preparation'
 
 module Legion
   module Extensions
@@ -29,6 +30,23 @@ module Legion
             return { success: false, error: :local_only } if Legion::Extensions::Exec.remote_invocable? || Legion::Extensions::Exec.mcp_tools?
 
             Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call
+          end
+
+          definition :prepare_project,
+                     desc:             'Prepare an approved local Ruby project from installed gems for frozen verification',
+                     remote_invocable: false,
+                     mcp_exposed:      false,
+                     inputs:           { path: { type: :string, required: true } },
+                     outputs:          {
+                       success: { type: :boolean }, path: { type: :string }, gemfile_sha256: { type: :string },
+                       lock_sha256: { type: :string }, created_lock: { type: :boolean }, checks: { type: :hash }, error: { type: :symbol }
+                     }
+
+          # Only the approved local Mind Growth path should call this operation.
+          def prepare_project(path:, **)
+            return { success: false, error: :local_only } if Legion::Extensions::Exec.remote_invocable? || Legion::Extensions::Exec.mcp_tools?
+
+            Legion::Extensions::Exec::Helpers::ProjectPreparation.new(path: path).call
           end
 
           definition :install,

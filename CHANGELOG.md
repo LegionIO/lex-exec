@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.12] - 2026-12-25
+
+### Added
+- Prepare approved local projects with `bundle lock --local` and `bundle check` before strict frozen verification, without rewriting an existing lockfile or exposing a remote/MCP runner.
+
 ## [0.1.11] - 2026-12-23
 
 ### Added
