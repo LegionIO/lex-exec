@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.16] - 2026-12-25
+
+### Added
+- Add bounded native public-call verification in a fresh process, returning untrusted observations only.
+
 ## [0.1.15] - 2026-12-25
 
 ### Changed
