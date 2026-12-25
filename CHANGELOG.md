@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.13] - 2026-12-25
+
+### Changed
+- Create new offline project lockfiles without empty checksum entries; keep strict frozen checks and existing lockfiles unchanged.
+
 ## [0.1.12] - 2026-12-25
 
 ### Added

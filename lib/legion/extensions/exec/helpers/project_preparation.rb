@@ -60,7 +60,7 @@ module Legion
               timeout = remaining_timeout
               return failure(error: :timeout, checks: checks) unless timeout
 
-              lock = execute(command: 'bundle lock --local', gemfile: gemfile, frozen: false, timeout: timeout)
+              lock = execute(command: 'bundle lock --local', gemfile: gemfile, frozen: false, lockfile_checksums: false, timeout: timeout)
               checks[:lock] = check_result(result: lock)
               return failure(error: :lock_failed, checks: checks) unless command_succeeded?(result: lock)
               return failure(error: :gemfile_changed, checks: checks) unless Digest::SHA256.file(gemfile).hexdigest == gemfile_sha256
@@ -86,16 +86,16 @@ module Legion
               created_lock: created_lock, checks: checks }
           end
 
-          def execute(command:, gemfile:, frozen:, timeout:)
+          def execute(command:, gemfile:, frozen:, timeout:, lockfile_checksums: nil)
             Legion::Extensions::Exec::Runners::Shell.execute(
               command: command,
               cwd:     @path,
-              env:     environment(gemfile: gemfile, frozen: frozen),
+              env:     environment(gemfile: gemfile, frozen: frozen, lockfile_checksums: lockfile_checksums),
               timeout: timeout
             )
           end
 
-          def environment(gemfile:, frozen:)
+          def environment(gemfile:, frozen:, lockfile_checksums:)
             inherited = ENV.keys.to_h { |name| [name, nil] }
             inherited.merge(
               'PATH'                         => [File.dirname(RbConfig.ruby), '/usr/bin', '/bin'].join(File::PATH_SEPARATOR),
@@ -108,6 +108,7 @@ module Legion
               'BUNDLE_USER_CONFIG'           => File.join(@bundle_home, 'user-config'),
               'BUNDLE_PATH'                  => nil,
               'BUNDLE_BIN_PATH'              => nil,
+              'BUNDLE_LOCKFILE_CHECKSUMS'    => lockfile_checksums&.to_s,
               'BUNDLE_USER_HOME'             => nil,
               'BUNDLE_WITH'                  => nil,
               'BUNDLE_WITHOUT'               => nil,

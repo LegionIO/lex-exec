@@ -40,10 +40,12 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectPreparation do
     timeout = Legion::Settings[:extensions][:exec][:verification][:timeout_seconds] * 1000
     expect(calls.first).to include(cwd: project, timeout: be_between(1, timeout).inclusive,
                                    env: include('BUNDLE_GEMFILE' => File.join(project, 'Gemfile'), 'BUNDLE_FROZEN' => 'false',
-                                                'BUNDLE_AUTO_INSTALL' => 'false', 'BUNDLE_PATH' => nil))
+                                                'BUNDLE_AUTO_INSTALL' => 'false', 'BUNDLE_PATH' => nil,
+                                                'BUNDLE_LOCKFILE_CHECKSUMS' => 'false'))
     expect(calls.last).to include(command: 'bundle check', timeout: be_between(1, timeout).inclusive,
                                   env: include('BUNDLE_FROZEN' => 'true', 'BUNDLE_AUTO_INSTALL' => 'false',
-                                               'BUNDLE_APP_CONFIG' => be_a(String), 'BUNDLE_PATH' => nil))
+                                               'BUNDLE_APP_CONFIG' => be_a(String), 'BUNDLE_PATH' => nil,
+                                               'BUNDLE_LOCKFILE_CHECKSUMS' => nil))
   end
 
   it 'keeps an existing regular single-link lock unchanged' do
@@ -56,6 +58,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectPreparation do
     expect(result).to include(success: true, created_lock: false, lock_sha256: original)
     expect(commands).to eq(['bundle check'])
     expect(Digest::SHA256.file(lockfile).hexdigest).to eq(original)
+    expect(calls.last.dig(:env, 'BUNDLE_LOCKFILE_CHECKSUMS')).to be_nil
   end
 
   it 'fails closed when local lock resolution fails' do
