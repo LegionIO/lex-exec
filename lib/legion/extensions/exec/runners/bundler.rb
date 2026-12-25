@@ -27,7 +27,7 @@ module Legion
                      }
 
           def verify_project(path:, **)
-            return { success: false, error: :local_only } if Legion::Extensions::Exec.remote_invocable? || Legion::Extensions::Exec.mcp_tools?
+            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
 
             Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call
           end
@@ -42,9 +42,9 @@ module Legion
                        lock_sha256: { type: :string }, created_lock: { type: :boolean }, checks: { type: :hash }, error: { type: :symbol }
                      }
 
-          # Only the approved local Mind Growth path should call this operation.
+          # Local callers must establish their own project approval and scope.
           def prepare_project(path:, **)
-            return { success: false, error: :local_only } if Legion::Extensions::Exec.remote_invocable? || Legion::Extensions::Exec.mcp_tools?
+            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
 
             Legion::Extensions::Exec::Helpers::ProjectPreparation.new(path: path).call
           end

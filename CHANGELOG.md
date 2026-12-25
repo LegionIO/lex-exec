@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.15] - 2026-12-25
+
+### Changed
+- Treat remote and MCP flags as surface availability; keep project verification local-only through runner exposure metadata and the approved caller's authorization checks.
+
 ## [0.1.14] - 2026-12-25
 
 ### Added

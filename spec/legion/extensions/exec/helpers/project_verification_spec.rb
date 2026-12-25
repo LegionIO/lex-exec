@@ -17,7 +17,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
   let(:status) { instance_double(Process::Status, success?: exit_code.zero?, exited?: true, exitstatus: exit_code) }
   let(:waiter) { double('owned process', pid: 123, join: true, value: status) }
   let(:commands) { [] }
-  let(:policy) { { remote_invocable: false, mcp_tools: false } }
+  let(:policy) { { remote_invocable: true, mcp_tools: true } }
 
   around do |example|
     Dir.mktmpdir('project with spaces') do |dir|
@@ -52,13 +52,18 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
     expect(Dir.children(File.join(@project, 'tmp'))).to be_empty
   end
 
-  it 'excludes this operation from MCP and remote requests' do
+  it 'keeps this operation out of remote and MCP exposure while allowing approved local verification' do
     expect(runner.definition_for(:verify_project)).to include(mcp_exposed: false, remote_invocable: false)
-    %i[remote_invocable mcp_tools].each do |key|
-      Legion::Settings.with_overlay(extensions: { exec: { key => true } }) do
-        expect(client.verify_project(remote_invocable: false, mcp_tools: false)).to eq(success: false, error: :local_only)
-      end
+    expect(client.verify_project).to include(success: true)
+    expect(commands.map { |cmd| cmd.first(2) }).to eq([%w[exec rspec], %w[exec rubocop]])
+  end
+
+  it 'refuses local verification when Exec is explicitly disabled' do
+    result = Legion::Settings.with_overlay(extensions: { exec: { enabled: false, remote_invocable: true, mcp_tools: true } }) do
+      client.verify_project
     end
+
+    expect(result).to eq(success: false, error: :disabled)
     expect(commands).to be_empty
   end
 
