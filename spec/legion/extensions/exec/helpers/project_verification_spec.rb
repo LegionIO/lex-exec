@@ -85,8 +85,17 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
     lint[:summary][:target_file_count] = 2
     expect(client.verify_project).to include(success: false)
     lint[:summary].merge!(target_file_count: 1, offense_count: 1)
-    lint[:files].first[:offenses] << { severity: 'warning' }
-    expect(client.verify_project).to include(success: false)
+    FileUtils.mkdir_p(File.join(@project, 'lib'))
+    File.write(File.join(@project, 'lib', 'generated.rb'), "# generated fixture\n")
+    lint[:files].first[:path] = 'lib/generated.rb'
+    lint[:files].first[:offenses] << {
+      severity: 'convention', cop_name: 'Layout/LineLength', location: { start_line: 7, start_column: 9 }, message: 'private detail'
+    }
+    result = client.verify_project
+    expect(result).to include(success: false)
+    expect(result.dig(:rubocop, :parsed, :offense_locations)).to eq(
+      [{ path: 'lib/generated.rb', cop_name: 'Layout/LineLength', line: 7, column: 9, severity: 'convention' }]
+    )
     lint[:summary].merge!(target_file_count: 0, inspected_file_count: 0, offense_count: 0)
     lint[:files] = []
     expect(client.verify_project).to include(success: false)

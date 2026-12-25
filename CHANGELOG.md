@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.14] - 2026-12-25
+
+### Added
+- Include failed RuboCop offense locations as project-relative path, cop, line, column, and severity, without source snippets.
+
 ## [0.1.13] - 2026-12-25
 
 ### Changed

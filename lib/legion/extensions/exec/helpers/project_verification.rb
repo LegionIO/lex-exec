@@ -151,10 +151,47 @@ module Legion
               return unless files == rows.size && rows.all? { |row| row.is_a?(Hash) && row[:offenses].is_a?(Array) }
               return unless rows.sum { |row| row[:offenses].size } == offenses
 
-              { files: files, offenses: offenses, clean: files.positive? && files == total && offenses.zero? }
+              result = { files: files, offenses: offenses, clean: files.positive? && files == total && offenses.zero? }
+              result[:offense_locations] = lint_offense_locations(rows: rows) unless offenses.zero?
+              result
             else
               nil
             end
+          end
+
+          def lint_offense_locations(rows:)
+            rows.flat_map do |row|
+              path = relative_lint_path(path: row[:path])
+              next [] unless path
+
+              row[:offenses].filter_map do |offense|
+                next unless offense.is_a?(Hash) && offense[:cop_name].is_a?(String) && offense[:severity].is_a?(String)
+
+                location = offense[:location]
+                next unless location.is_a?(Hash)
+
+                line = location[:start_line]
+                column = location[:start_column]
+                next unless line.is_a?(Integer) && line.positive? && column.is_a?(Integer) && column.positive?
+
+                { path: path, cop_name: offense[:cop_name], line: line, column: column, severity: offense[:severity] }
+              end
+            end
+          end
+
+          def relative_lint_path(path:)
+            return unless path.is_a?(String) && !path.empty? && !path.include?("\0")
+
+            root = File.realpath(@path)
+            prefix = "#{root}#{File::SEPARATOR}"
+            candidate = File.expand_path(path, root)
+            return unless candidate.start_with?(prefix) && File.file?(candidate)
+
+            actual = File.realpath(candidate)
+            actual.delete_prefix(prefix) if actual.start_with?(prefix)
+          rescue IOError, SystemCallError => e
+            handle_exception(e, level: :warn, operation: :project_lint_location)
+            nil
           end
         end
       end
