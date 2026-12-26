@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.17] - 2026-12-26
+
+### Fixed
+- fix: guard public_call_child entry point so discovery require is inert
+
 ## [0.1.16] - 2026-12-25
 
 ### Added
