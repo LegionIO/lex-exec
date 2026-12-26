@@ -115,6 +115,33 @@ client.exec_rspec(format: 'progress')
 client.exec_rubocop(autocorrect: false)
 ```
 
+### Local project verification
+
+For a validation host, set `extensions.exec.remote_invocable` and
+`extensions.exec.mcp_tools` to `false` before starting LegionIO. Both
+default to `true` for existing fleet installations. The new verification
+operation is unavailable when either surface is enabled.
+
+```ruby
+client = Legion::Extensions::Exec::Client.new(base_path: '/path/to/reviewed/project')
+report = client.verify_project
+```
+
+Use this only with a trusted local project and reviewed dependencies.
+RSpec and RuboCop can execute project Ruby. A temporary home isolates
+their reports and is not a code sandbox. The operation uses the project's
+existing `Gemfile` and `Gemfile.lock`. It installs no dependencies, makes
+no source corrections and accepts no command or test-report arguments.
+
+The check reads a fresh full-suite report and requires at least one
+passing example with zero failures and zero errors outside examples.
+Only then does it run full-project lint. The result includes `success`,
+`rspec` and, if attempted, `rubocop`. Each measured check supplies
+`exit_code` and a `parsed` summary. A missing, oversized or inconsistent
+report fails the check. The two checks share
+`extensions.exec.verification.timeout_seconds` (300 seconds).
+`extensions.exec.verification.report_bytes` defaults to 16,777,216 per file.
+
 ### Git runner
 
 ```ruby

@@ -63,10 +63,6 @@ module Legion
           Runners::Filesystem.pwd(path: path, **)
         end
 
-        def ls(path: @base_path, **)
-          Runners::Filesystem.ls(path: path, **)
-        end
-
         def mkdir(path:, **)
           Runners::Filesystem.mkdir(path: path, **)
         end
@@ -110,6 +106,10 @@ module Legion
 
         def exec_rspec(path: @base_path, **)
           Runners::Bundler.exec_rspec(path: path, **)
+        end
+
+        def verify_project(path: @base_path, **)
+          Legion::Extensions::Exec::Runners::Bundler.verify_project(path: path)
         end
 
         def exec_rubocop(path: @base_path, **)

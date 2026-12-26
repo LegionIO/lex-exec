@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.1.17] - 2026-12-26
+
+### Fixed
+- fix: guard public_call_child entry point so discovery require is inert
+
+## [0.1.16] - 2026-12-25
+
+### Added
+- Add bounded native public-call verification in a fresh process, returning untrusted observations only.
+
+## [0.1.15] - 2026-12-25
+
+### Changed
+- Treat remote and MCP flags as surface availability; keep project verification local-only through runner exposure metadata and the approved caller's authorization checks.
+
+## [0.1.14] - 2026-12-25
+
+### Added
+- Include failed RuboCop offense locations as project-relative path, cop, line, column, and severity, without source snippets.
+
+## [0.1.13] - 2026-12-25
+
+### Changed
+- Create new offline project lockfiles without empty checksum entries; keep strict frozen checks and existing lockfiles unchanged.
+
+## [0.1.12] - 2026-12-25
+
+### Added
+- Prepare approved local projects with `bundle lock --local` and `bundle check` before strict frozen verification, without rewriting an existing lockfile or exposing a remote/MCP runner.
+
+## [0.1.11] - 2026-12-23
+
+### Added
+- Verify an approved project with its own frozen bundle. The local check requires passing examples and clean lint, and reports missing, incomplete or timed-out checks as failures.
+- Respect host settings for Exec subscriptions and MCP discovery. Turning both off enables in-process project verification. Existing fleet defaults and runner signatures remain unchanged.
+
 ## [0.1.10] - 2026-05-23
 
 ### Added

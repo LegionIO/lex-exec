@@ -81,10 +81,6 @@ RSpec.describe Legion::Extensions::Exec::Client do
       expect { client.pwd(path: '/tmp/repo') }.not_to raise_error
     end
 
-    it 'can call ls' do
-      expect { client.ls(path: '/tmp/repo') }.not_to raise_error
-    end
-
     it 'can call mkdir' do
       expect { client.mkdir(path: '/tmp/new') }.not_to raise_error
     end

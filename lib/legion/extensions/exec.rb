@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'legion/settings/helper'
+require 'legion/extensions/exec/settings'
 
 unless defined?(Legion::Extensions::Definitions)
   module Legion
@@ -56,7 +58,13 @@ require_relative 'exec/client'
 module Legion
   module Extensions
     module Exec
+      extend Legion::Settings::Helper
       extend Legion::Extensions::Core if Legion::Extensions.const_defined? :Core, false
+
+      # Preserve existing fleet installs. A validation host can turn off
+      # both surfaces before the actor and tool builders run.
+      def self.remote_invocable?(**) = settings[:remote_invocable] == true
+      def self.mcp_tools?(**) = settings[:mcp_tools] == true
     end
   end
 end

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/exec/helpers/project_verification'
+require 'legion/extensions/exec/helpers/project_preparation'
+
 module Legion
   module Extensions
     module Exec
@@ -11,6 +14,39 @@ module Legion
 
           def self.trigger_words
             %w[bundle bundler gem gems install rspec rubocop test lint]
+          end
+
+          definition :verify_project,
+                     desc:             'Check a trusted local Ruby project with its own frozen bundle',
+                     remote_invocable: false,
+                     mcp_exposed:      false,
+                     inputs:           { path: { type: :string, required: true } },
+                     outputs:          {
+                       success: { type: :boolean }, rspec: { type: :hash }, rubocop: { type: :hash },
+                       error: { type: :symbol }
+                     }
+
+          def verify_project(path:, **)
+            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
+
+            Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call
+          end
+
+          definition :prepare_project,
+                     desc:             'Prepare an approved local Ruby project from installed gems for frozen verification',
+                     remote_invocable: false,
+                     mcp_exposed:      false,
+                     inputs:           { path: { type: :string, required: true } },
+                     outputs:          {
+                       success: { type: :boolean }, path: { type: :string }, gemfile_sha256: { type: :string },
+                       lock_sha256: { type: :string }, created_lock: { type: :boolean }, checks: { type: :hash }, error: { type: :symbol }
+                     }
+
+          # Local callers must establish their own project approval and scope.
+          def prepare_project(path:, **)
+            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
+
+            Legion::Extensions::Exec::Helpers::ProjectPreparation.new(path: path).call
           end
 
           definition :install,

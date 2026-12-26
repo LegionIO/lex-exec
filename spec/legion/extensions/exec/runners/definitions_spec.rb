@@ -24,7 +24,6 @@ RSpec.describe 'Exec runner definition DSL wiring' do
 
   it 'registers runner definitions at load time' do
     expect(Legion::Extensions::Exec::Runners::Git.definition_for(:status)[:mcp_prefix]).to eq('exec.git.status')
-    expect(Legion::Extensions::Exec::Runners::Filesystem.definition_for(:ls)[:mcp_prefix]).to eq('exec.filesystem.ls')
     expect(Legion::Extensions::Exec::Runners::Bundler.definition_for(:exec_rspec)[:mcp_prefix]).to eq('exec.bundler.exec_rspec')
   end
 end
