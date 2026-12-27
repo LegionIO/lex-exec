@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.18] - 2026-12-26
+
+### Added
+- Enforce OS-level seatbelt isolation on isolated candidate execution: reads denied for controller-protected paths, writes limited to the candidate scratch directory, network and process-fork denied. Record boundary, pid, uid, profile digest and protected paths on each successful launch. Report isolation_unavailable when the seatbelt runtime is absent.
+
 ## [0.1.17] - 2026-12-26
 
 ### Fixed

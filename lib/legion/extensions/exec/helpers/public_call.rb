@@ -18,7 +18,7 @@ module Legion
           OUTPUT_BYTES = 1_048_576
           BOOLEAN_VALUES = [true, false].freeze
 
-          def call(source:, module_name:, payloads:)
+          def call(source:, module_name:, payloads:, protected_paths: nil)
             return { success: false, reason: invalid_reason(source: source, module_name: module_name, payloads: payloads) } unless valid_request?(
               source: source, module_name: module_name, payloads: payloads
             )
@@ -26,14 +26,16 @@ module Legion
             input = json_generate({ module_name: module_name, payloads: payloads })
             result = Dir.mktmpdir('public-call-') do |dir|
               File.binwrite(File.join(dir, 'candidate.rb'), source)
-              IsolatedRuby.new.launch(dir: dir, entry: ENTRY, input: input, load_paths: [dir], timeout: 15, output_bytes: OUTPUT_BYTES)
+              IsolatedRuby.new.launch(dir: dir, entry: ENTRY, input: input, load_paths: [dir],
+                                      timeout: 15, output_bytes: OUTPUT_BYTES,
+                                      protected_paths: Array(protected_paths))
             end
             return result unless result[:success]
 
             observations = json_parse(result.fetch(:output))
             return { success: false, reason: :invalid_output } unless valid_observations?(observations: observations, count: payloads.size)
 
-            { success: true, observations: observations }
+            { success: true, observations: observations, execution: execution_record(result) }
           rescue Legion::JSON::ParseError => e
             warn "operation=public_call reason=invalid_output error=#{e.class}"
             { success: false, reason: :invalid_output }
@@ -74,6 +76,11 @@ module Legion
             observations.is_a?(Array) && observations.size == count && observations.all? do |row|
               row.is_a?(Hash) && row.size == 2 && row.key?(:output) && BOOLEAN_VALUES.include?(row[:unchanged])
             end
+          end
+
+          def execution_record(result)
+            { boundary: result[:boundary], pid: result[:pid], uid: result[:uid],
+              profile_sha256: result[:profile_sha256], protected_paths: result[:protected_paths] }
           end
         end
       end
