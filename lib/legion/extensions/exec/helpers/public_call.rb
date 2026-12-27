@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'digest/sha2'
 require 'tmpdir'
 require 'legion/json'
 require_relative 'isolated_ruby'
@@ -35,7 +36,8 @@ module Legion
             observations = json_parse(result.fetch(:output))
             return { success: false, reason: :invalid_output } unless valid_observations?(observations: observations, count: payloads.size)
 
-            { success: true, observations: observations, execution: execution_record(result) }
+            { success: true, observations: observations,
+              execution: execution_record(result: result, source: source) }
           rescue Legion::JSON::ParseError => e
             warn "operation=public_call reason=invalid_output error=#{e.class}"
             { success: false, reason: :invalid_output }
@@ -78,9 +80,11 @@ module Legion
             end
           end
 
-          def execution_record(result)
+          def execution_record(result:, source:)
             { boundary: result[:boundary], pid: result[:pid], uid: result[:uid],
-              profile_sha256: result[:profile_sha256], protected_paths: result[:protected_paths] }
+              profile_sha256: result[:profile_sha256],
+              source_sha256: Digest::SHA256.hexdigest(source),
+              protected_paths: result[:protected_paths] }
           end
         end
       end

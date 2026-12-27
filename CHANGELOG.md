@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.20] - 2026-12-27
+
+### Added
+- Record the staged candidate source digest (`source_sha256`) on every successful public-call execution record, so the loaded selection is identified by the record and a probe rather than a restarted pid.
+- Add cold process lifecycle coverage through the real seatbelt path: fresh start with a positive control and clean reaping, clean scratch per invocation, crash-mid-start and SIGKILL-during-boot reconciliation without duplicate calls, selection verification by probe plus source digest, rollback to the prior selection, and candidate self-claim / privilege scoping checks.
+- Document the remaining boundary explicitly: the process boundary is not an OS sandbox; seatbelt read isolation is a deny-list of declared protected paths, while writes, network, and process-fork are hard-denied.
+
 ## [0.1.19] - 2026-12-27
 
 ### Changed

@@ -7,7 +7,10 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall, 'isolated observat
   subject(:public_call) { described_class.new }
 
   let(:launcher) { instance_double(Legion::Extensions::Exec::Helpers::IsolatedRuby) }
-  let(:execution) { { boundary: :seatbelt, pid: 1234, uid: 1000, profile_sha256: 'a' * 64, protected_paths: [] } }
+  let(:execution) do
+    { boundary: :seatbelt, pid: 1234, uid: 1000, profile_sha256: 'a' * 64,
+      source_sha256: Digest::SHA256.hexdigest(source), protected_paths: [] }
+  end
   let(:source) { 'module PublicFixture; def self.call(**); nil; end; end' }
   let(:rows) { [{ output: { sample: [1, false] }, unchanged: true }] }
 

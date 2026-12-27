@@ -268,6 +268,8 @@ bundle exec rubocop
 
 `Helpers::PublicCall` requires the macOS seatbelt runtime at `/usr/bin/sandbox-exec`. An unsupported host returns `isolation_unavailable` before launching candidate code. The complete suite runs on Linux and macOS. Native boundary examples run on macOS, and the macOS CI job requires the runtime to be present for both supported Ruby versions.
 
+**Remaining boundary.** The process boundary is not an OS sandbox by itself. The seatbelt profile adds explicit denials: reads of declared protected paths, all writes outside the scratch directory, network, and process-fork. Read isolation is a deny-list of declared protected paths, not an allow-list; host paths the controller did not declare remain readable. See `IsolatedRuby` (lines 11-15) and the Eval consumer spec at `extensions/lex-eval/spec/legion/extensions/eval/helpers/candidate_execution_isolation_spec.rb`.
+
 ## License
 
 MIT
