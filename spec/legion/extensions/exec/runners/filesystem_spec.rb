@@ -19,6 +19,11 @@ RSpec.describe Legion::Extensions::Exec::Runners::Filesystem do
     end
   end
 
+  it 'omits the retired directory listing method from discovery and invocation' do
+    expect(runner.definition_for(:ls)).to be_nil
+    expect(runner).not_to respond_to(:ls)
+  end
+
   describe '.mkdir' do
     it 'creates parent directories by default' do
       runner.mkdir(path: '/tmp/new dir')

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.19] - 2026-12-27
+
+### Changed
+- Decline remote invocation, MCP tools and deferred MCP discovery when Exec is included in a host. Preserve the configurable singleton fleet predicates.
+- Retire the dedicated filesystem `ls` wrapper and its discovery entry. Directory listing remains available through the allowlisted shell runner.
+
+### Fixed
+- Run native seatbelt verification on macOS CI for Ruby 3.4 and 4.0, while retaining fail-closed coverage on unsupported hosts. Require the native runtime in the macOS job.
+
 ## [0.1.18] - 2026-12-26
 
 ### Added

@@ -65,6 +65,18 @@ module Legion
       # both surfaces before the actor and tool builders run.
       def self.remote_invocable?(**) = settings[:remote_invocable] == true
       def self.mcp_tools?(**) = settings[:mcp_tools] == true
+
+      def remote_invocable?(**)
+        false
+      end
+
+      def mcp_tools?(**)
+        false
+      end
+
+      def mcp_tools_deferred?(**)
+        false
+      end
     end
   end
 end

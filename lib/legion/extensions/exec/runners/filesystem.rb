@@ -12,7 +12,7 @@ module Legion
           module_function
 
           def self.trigger_words
-            %w[file files filesystem directory directories ls list mkdir touch cat head tail wc cp mv rm]
+            %w[file files filesystem directory directories mkdir touch cat head tail wc cp mv rm]
           end
 
           definition :pwd,
@@ -26,28 +26,6 @@ module Legion
 
           def pwd(path: Dir.pwd, **)
             Runners::Shell.execute(command: 'pwd', cwd: path)
-          end
-
-          definition :ls,
-                     desc:          'List files in a directory',
-                     mcp_prefix:    'exec.filesystem.ls',
-                     mcp_category:  'exec_filesystem',
-                     mcp_tier:      :standard,
-                     idempotent:    true,
-                     inputs:        { properties: { path: { type: 'string' },
-                                                    all:  { type: 'boolean' },
-                                                    long: { type: 'boolean' } } },
-                     trigger_words: %w[ls list files directory]
-
-          def ls(path: Dir.pwd, all: false, long: false, **)
-            flags = []
-            flags << 'a' if all
-            flags << 'l' if long
-
-            command = ['ls']
-            command << "-#{flags.join}" unless flags.empty?
-            command << Shellwords.shellescape(path)
-            Runners::Shell.execute(command: command.join(' '), cwd: Dir.pwd)
           end
 
           definition :mkdir,

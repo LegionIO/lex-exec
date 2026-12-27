@@ -9,7 +9,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
   let(:source) { 'module PublicCallFixture; def self.call(value:, **); value; end; end' }
   let(:payloads) { [{ value: { sample: [1, false] } }] }
 
-  it 'returns observations with the execution record from the exact public fixture' do
+  it 'returns observations with the execution record from the exact public fixture', if: RUBY_PLATFORM.include?('darwin') do
     result = public_call.call(source: source, module_name: 'PublicCallFixture', payloads: payloads)
 
     expect(result).to include(success:      true,
@@ -37,12 +37,13 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
   it 'rejects a launch when the OS-level seatbelt runtime is unavailable' do
     allow(Legion::Extensions::Exec::Helpers::IsolatedRuby).to receive(:sandbox_available?).and_return(false)
 
+    expect(Process).not_to receive(:spawn)
     result = public_call.call(source: source, module_name: 'PublicCallFixture', payloads: payloads)
 
     expect(result).to eq(success: false, reason: :isolation_unavailable)
   end
 
-  it 'rejects child output over the boundary' do
+  it 'rejects child output over the boundary', if: RUBY_PLATFORM.include?('darwin') do
     source = <<~RUBY
       module PublicCallFixture
         def self.call(**)
@@ -57,13 +58,20 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
   end
 
   it 'rejects protected paths that reference a missing location' do
+    allow(Legion::Extensions::Exec::Helpers::IsolatedRuby).to receive(:sandbox_available?).and_return(true)
+
     result = public_call.call(source: source, module_name: 'PublicCallFixture', payloads: payloads,
                               protected_paths: ['/nonexistent/protected-root'])
 
     expect(result).to eq(success: false, reason: :invalid_boundary)
   end
 
-  context 'with OS-level isolation enforcement' do
+  context 'with OS-level isolation enforcement', if: RUBY_PLATFORM.include?('darwin') do
+    it 'requires the native runtime on macOS' do
+      expect(Legion::Extensions::Exec::Helpers::IsolatedRuby).to be_available
+      expect(Legion::Extensions::Exec::Helpers::IsolatedRuby).to be_sandbox_available
+    end
+
     let(:probe_source) do
       <<~RUBY
         require 'socket'

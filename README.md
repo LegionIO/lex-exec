@@ -22,10 +22,12 @@ gem install lex-exec
 
 - **Shell** - Execute arbitrary shell commands against an allowlist
 - **Git** - Common git operations (init, add, commit, push, status, diff, branch, log, show, create_repo)
-- **Filesystem** - Native wrappers for common file commands (`pwd`, `ls`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, `rm`)
+- **Filesystem** - Native wrappers for common file commands (`pwd`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, `rm`)
 - **Bundler** - Run `bundle install`, `rspec`, and `rubocop` with structured output parsing
 
-All runner methods expose Legion definition metadata (`mcp_prefix`, category, inputs, idempotency, and trigger words) so the extension can be discovered as native tools. All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
+The dedicated `Filesystem.ls` wrapper is retired. Directory listing remains available through `client.execute(command: 'ls -la')` under the shell allowlist.
+
+Runner methods expose Legion definition metadata (`mcp_prefix`, category, inputs, idempotency, and trigger words) so the extension can be discovered as native tools. All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
 
 ## Allowlisted Commands
 
@@ -81,7 +83,7 @@ audit = Legion::Extensions::Exec::Runners::Shell.audit(limit: 50)
 
 ### Client interface
 
-`Legion::Extensions::Exec::Client` provides a unified interface delegating to all three runners:
+`Legion::Extensions::Exec::Client` provides a unified interface delegating to all four runners:
 
 ```ruby
 client = Legion::Extensions::Exec::Client.new(base_path: '/path/to/project')
@@ -104,7 +106,6 @@ client.create_repo(name: 'lex-foo', org: 'LegionIO', description: 'foo extension
 
 # Filesystem
 client.pwd
-client.ls(path: '/path/to/project', all: true, long: true)
 client.mkdir(path: '/path/to/project/tmp/reports')
 client.cat(path: '/path/to/project/README.md')
 client.head(path: '/path/to/project/CHANGELOG.md', lines: 20)
@@ -117,10 +118,13 @@ client.exec_rubocop(autocorrect: false)
 
 ### Local project verification
 
-For a validation host, set `extensions.exec.remote_invocable` and
-`extensions.exec.mcp_tools` to `false` before starting LegionIO. Both
-default to `true` for existing fleet installations. The new verification
-operation is unavailable when either surface is enabled.
+The singleton flags `extensions.exec.remote_invocable` and
+`extensions.exec.mcp_tools` control fleet exposure and default to `true`.
+Project preparation and verification carry local-only runner metadata.
+Authorized in-process callers can use them independently of the fleet
+surface flags. Including `Legion::Extensions::Exec` in a host supplies
+instance predicates that decline remote invocation, MCP tools and deferred
+MCP discovery.
 
 ```ruby
 client = Legion::Extensions::Exec::Client.new(base_path: '/path/to/reviewed/project')
@@ -180,7 +184,6 @@ Legion::Extensions::Exec::Runners::Git.create_repo(
 
 ```ruby
 Legion::Extensions::Exec::Runners::Filesystem.pwd(path: '/path/to/project')
-Legion::Extensions::Exec::Runners::Filesystem.ls(path: '/path/to/project', all: true, long: true)
 Legion::Extensions::Exec::Runners::Filesystem.mkdir(path: '/path/to/project/tmp/reports')
 Legion::Extensions::Exec::Runners::Filesystem.touch(path: '/path/to/project/tmp/report.txt')
 Legion::Extensions::Exec::Runners::Filesystem.cat(path: '/path/to/project/README.md')
@@ -260,6 +263,10 @@ bundle install
 bundle exec rspec
 bundle exec rubocop
 ```
+
+### Native candidate isolation checks
+
+`Helpers::PublicCall` requires the macOS seatbelt runtime at `/usr/bin/sandbox-exec`. An unsupported host returns `isolation_unavailable` before launching candidate code. The complete suite runs on Linux and macOS. Native boundary examples run on macOS, and the macOS CI job requires the runtime to be present for both supported Ruby versions.
 
 ## License
 
