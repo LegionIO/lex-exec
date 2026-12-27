@@ -171,5 +171,21 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
         observations: [{ output: { doubled: 14, scratch_writable: true }, unchanged: true }]
       )
     end
+
+    it 'transports non-ASCII (UTF-8) payloads through the child without encoding errors' do
+      source = <<~RUBY
+        module PublicCallUnicodeFixture
+          def self.call(text:, **)
+            { echoed: text, bytes: text.bytesize, encoding: text.encoding.name }
+          end
+        end
+      RUBY
+
+      result = public_call.call(source: source, module_name: 'PublicCallUnicodeFixture',
+                                payloads: [{ text: '北' }])
+
+      expect(result).to include(success: true)
+      expect(result.dig(:observations, 0, :output)).to include(echoed: '北', encoding: 'UTF-8')
+    end
   end
 end

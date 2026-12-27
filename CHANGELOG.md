@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.21] - 2026-12-27
+
+### Fixed
+- Fix child stdin encoding for non-ASCII (UTF-8) payloads: the child entry reads stdin in binary mode and force-encodes to UTF-8 before JSON parsing. The seatbelt clears LANG/LC_ALL, so the child defaults to US-ASCII; without binmode + force_encoding, non-ASCII bytes raise `Encoding::InvalidByteSequenceError`.
+
 ## [0.1.20] - 2026-12-27
 
 ### Added

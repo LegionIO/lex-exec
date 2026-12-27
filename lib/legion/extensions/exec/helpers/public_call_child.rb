@@ -2,7 +2,9 @@
 
 require 'json'
 if $PROGRAM_NAME == __FILE__
-  input = JSON.parse($stdin.read, symbolize_names: true)
+  $stdin.binmode
+  raw = $stdin.read
+  input = JSON.parse(raw.force_encoding('UTF-8'), symbolize_names: true)
   source = File.join(Dir.pwd, 'candidate.rb')
   load source
   module_name = input.fetch(:module_name)
