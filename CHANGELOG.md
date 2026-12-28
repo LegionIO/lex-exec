@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.22] - 2026-12-28
+
+### Fixed
+- Confine candidate content reads to declared scratch, entry, library and runtime paths; protected descendants override grants. Permit only the literal root directory required by dyld bootstrap, not its undeclared contents.
+- Allocate PublicCall scratch outside private verifier temporary directories, retain bounded child failure diagnostics, and preserve write, network and fork restrictions.
+- Add native positive and negative coverage for declared dependencies, undeclared home/system/adjacent-trial reads and nested protected controls.
+
 ## [0.1.21] - 2026-12-27
 
 ### Fixed

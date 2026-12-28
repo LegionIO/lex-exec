@@ -2,6 +2,7 @@
 
 require 'digest/sha2'
 require 'tmpdir'
+require 'etc'
 require 'legion/json'
 require_relative 'isolated_ruby'
 
@@ -25,7 +26,7 @@ module Legion
             )
 
             input = json_generate({ module_name: module_name, payloads: payloads })
-            result = Dir.mktmpdir('public-call-') do |dir|
+            result = Dir.mktmpdir('public-call-', Etc.systmpdir) do |dir|
               File.binwrite(File.join(dir, 'candidate.rb'), source)
               IsolatedRuby.new.launch(dir: dir, entry: ENTRY, input: input, load_paths: [dir],
                                       timeout: 15, output_bytes: OUTPUT_BYTES,
