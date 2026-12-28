@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.23] - 2026-12-28
+
+### Fixed
+- Permit Ruby's resolver to initialize inside the candidate sandbox by granting the canonical resolver configuration file only. Other system configuration, network access and child processes remain denied.
+- Exercise real resolver loading and deterministic scratch configuration parsing through the native launcher.
+
 ## [0.1.22] - 2026-12-28
 
 ### Fixed

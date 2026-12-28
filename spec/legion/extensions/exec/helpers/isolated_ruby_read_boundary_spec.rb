@@ -53,6 +53,24 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
     end
   end
 
+  it 'loads the standard resolver and parses scratch configuration without network access' do
+    Dir.mktmpdir('read-boundary-resolver-') do |scratch|
+      entry = File.join(scratch, 'entry.rb')
+      File.write(entry, <<~RUBY)
+        require 'rbconfig'
+        require 'resolv'
+        path = File.join(__dir__, 'resolver.conf')
+        File.write(path, "nameserver 127.0.0.1\\n")
+        config = Resolv::DNS::Config.parse_resolv_conf(path)
+        $stdout.write(config.fetch(:nameserver).join(','))
+      RUBY
+
+      result = launcher.launch(dir: scratch, entry: entry, input: '',
+                               load_paths: [scratch], timeout: 10, output_bytes: 1024)
+      expect(result).to include(success: true, output: '127.0.0.1')
+    end
+  end
+
   # -- negative: undeclared file under the user's home directory --
 
   it 'denies reads of an undeclared file under the home directory' do

@@ -40,6 +40,12 @@ module Legion
             '/System/Cryptexes/OS/usr/lib', '/System/Cryptexes/OS/System/Library'
           ].select { |path| File.exist?(path) }.freeze
 
+          # Requiring Ruby's resolver initializes its OS configuration even
+          # with DNS bootstrap disabled. Grant this file, never its directory.
+          SYSTEM_READ_FILES = ['/etc/resolv.conf'].filter_map do |path|
+            File.realpath(path) if File.file?(path)
+          end.freeze
+
           # Shared libraries from Ruby's configure-time dependencies (e.g. Homebrew openssl, gmp, libyaml).
           LIBRARY_DEPS = RbConfig::CONFIG.fetch('configure_args', '').scan(%r{-dir=(/[^\s']+)}).flatten.filter_map do |p|
             rp = File.realpath(p)
@@ -261,6 +267,7 @@ module Legion
               lines << %((allow file-read* (subpath "#{lib}")))
             end
             SYSTEM_READ_PATHS.each { |sp| lines << %((allow file-read* (subpath "#{sp}"))) }
+            SYSTEM_READ_FILES.each { |path| lines << %((allow file-read* (literal "#{path}"))) }
             LIBRARY_DEPS.each { |dp| lines << %((allow file-read* (subpath "#{dp}"))) }
             # Protected paths: highest priority, deny even inside an allowed location
             denied.each { |path| lines << %((deny file-read* (subpath "#{path}"))) }
