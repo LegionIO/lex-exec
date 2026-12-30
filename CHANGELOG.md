@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.24] - 2026-12-30
+
+### Added
+- Stage complete versioned source manifests for one exact JSON input per fresh isolated Ruby or configured CPython child. Preserve legacy public calls and batching.
+- Bind parent-observed process/runtime/profile receipts to source, callable and exact input/output identities, with bounded cancellation and cleanup.
+- Add optional source-bound trusted project reports with explicit complete-suite contracts and full report digests.
+
+### Fixed
+- Describe direct repeat execution accurately in lifecycle coverage and retain native read/write/network/process controls.
+
 ## [0.1.23] - 2026-12-28
 
 ### Fixed

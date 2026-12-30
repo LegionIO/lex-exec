@@ -126,4 +126,107 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
     expect(client.verify_project).to include(success: false, error: :timeout)
     expect(commands.size).to eq(1)
   end
+
+  context 'with an explicit trusted source/check binding' do
+    let(:status) { instance_double(Process::Status, success?: true, exited?: true, exitstatus: 0, termsig: nil) }
+    let(:source_set) do
+      path = 'Gemfile'
+      bytes = File.binread(File.join(@project, path))
+      document = { schema_version: 1, entries: [{ path: path, role: 'source', mode: 0o644, byte_length: bytes.bytesize,
+                                                sha256: Digest::SHA256.hexdigest(bytes), bytes: bytes }],
+                   dependencies: [], source_set_digest: nil }
+      document[:source_set_digest] = Legion::Extensions::Exec::Helpers::SourceManifest.new(document: document).source_set_digest
+      document
+    end
+    let(:binding) do
+      contract = Legion::JSON.dump({ schema_version: 1, checks: %w[rspec rubocop],
+                                     rspec_example_ids: %w[./spec/fixture_spec.rb[1:1] ./spec/fixture_spec.rb[1:2]], rubocop_paths: ['fixture.rb'] })
+      { project_ref: 'project', scope_ref: 'scope', operation_id: 'check', implementation_ref: 'artifact',
+        source_set_digest: source_set[:source_set_digest], manifest: source_set, check_contract_ref: 'contract',
+        check_contract_digest: Digest::SHA256.hexdigest(contract), check_contract: contract }
+    end
+
+    before do
+      suite[:examples].each_with_index { |row, index| row[:id] = "./spec/fixture_spec.rb[1:#{index + 1}]" }
+      File.write(File.join(@project, 'fixture.rb'), '# fixture')
+      lint[:files].first[:path] = 'fixture.rb'
+    end
+
+    it 'preserves exact binding, full report digests and parent-observed check executions' do
+      report = client.verify_project(binding: binding)
+      expect(report).to include(success: true, schema_version: 2, status: :observed, source_set_digest: source_set[:source_set_digest])
+      expect(report[:executions].map { |execution| execution[:check] }).to eq(%w[rspec rubocop])
+      expect(report[:executions]).to all(include(started: true, terminal: true, exit_code: 0))
+      expect(report[:rspec][:report_sha256]).to match(/\A[0-9a-f]{64}\z/)
+      expect(report[:rubocop][:report_sha256]).to match(/\A[0-9a-f]{64}\z/)
+      expect(report[:report_digest]).to match(/\A[0-9a-f]{64}\z/)
+      expect(client.verify_project).not_to have_key(:schema_version)
+    end
+
+    it 'accepts shuffled complete IDs, rejects duplicates and measures both checks after RSpec fails' do
+      suite[:examples].reverse!
+      expect(client.verify_project(binding: binding)).to include(success: true, status: :observed)
+      suite[:examples].first[:id] = suite[:examples].last[:id]
+      expect(client.verify_project(binding: binding)).to include(success: false, status: :unassessed, error: :incomplete_checks)
+      suite[:examples].first[:id] = './spec/fixture_spec.rb[1:2]'
+      suite[:examples].last[:status] = 'failed'
+      suite[:summary][:failure_count] = 1
+      allow(status).to receive_messages(success?: false, exitstatus: 1)
+      report = client.verify_project(binding: binding)
+      expect(report).to include(success: false, status: :observed, error: :unverified_checks)
+      expect(report[:executions].map { |execution| execution[:check] }).to eq(%w[rspec rubocop])
+      expect(report[:rubocop][:parsed]).to include(clean: true)
+    end
+
+    it 'refuses wrong source before checking, rejects incomplete suite identity and detects mutation afterward' do
+      pinned = binding
+      File.write(File.join(@project, 'Gemfile'), '# changed')
+      expect(described_class.new(path: @project).call(binding: pinned)).to include(status: :unassessed, reason: :source_changed)
+      expect(commands).to be_empty
+      File.write(File.join(@project, 'Gemfile'), '')
+      suite[:examples].first[:id] = 'wrong'
+      expect(described_class.new(path: @project).call(binding: pinned)).to include(success: false, error: :incomplete_checks)
+      suite[:examples].first[:id] = './spec/fixture_spec.rb[1:1]'
+      allow(waiter).to receive(:value) {
+        File.write(File.join(@project, 'Gemfile'), '# mutated')
+        status
+      }
+      expect(described_class.new(path: @project).call(binding: pinned)).to include(status: :unassessed, reason: :source_changed)
+    end
+  end
+
+  context 'with the real trusted frozen bundle' do
+    before do
+      allow(Process).to receive(:spawn).and_call_original
+      allow(Process).to receive(:detach).and_call_original
+      root = Gem.loaded_specs.fetch('lex-exec').full_gem_path
+      %w[Gemfile Gemfile.lock lex-exec.gemspec .rubocop.yml lib/legion/extensions/exec/version.rb].each do |relative|
+        target = File.join(@project, relative)
+        FileUtils.mkdir_p(File.dirname(target))
+        FileUtils.cp(File.join(root, relative), target)
+      end
+      FileUtils.mkdir_p(File.join(@project, 'spec'))
+    end
+
+    it 'parses complete native passing and failing RSpec and RuboCop reports' do
+      spec = File.join(@project, 'spec', 'fixture_spec.rb')
+      File.write(spec, <<~RUBY_SOURCE)
+        # frozen_string_literal: true
+
+        RSpec.describe 'native fixture' do
+          it 'retains the declared output' do
+            expect(2).to eq(2)
+          end
+        end
+      RUBY_SOURCE
+      passed = described_class.new(path: @project).call
+      expect(passed).to include(success: true)
+      expect(passed[:rspec][:parsed]).to include(examples: 1, failures: 0, passed: true)
+      expect(passed[:rubocop][:parsed]).to include(clean: true)
+      File.write(spec, File.read(spec).sub('eq(2)', 'eq(3)'))
+      failed = described_class.new(path: @project).call
+      expect(failed).to include(success: false, error: :unverified_checks)
+      expect(failed[:rspec][:parsed]).to include(examples: 1, failures: 1, passed: false)
+    end
+  end
 end

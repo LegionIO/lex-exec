@@ -20,16 +20,16 @@ module Legion
                      desc:             'Check a trusted local Ruby project with its own frozen bundle',
                      remote_invocable: false,
                      mcp_exposed:      false,
-                     inputs:           { path: { type: :string, required: true } },
+                     inputs:           { path: { type: :string, required: true }, binding: { type: :hash, required: false } },
                      outputs:          {
                        success: { type: :boolean }, rspec: { type: :hash }, rubocop: { type: :hash },
                        error: { type: :symbol }
                      }
 
-          def verify_project(path:, **)
+          def verify_project(path:, binding: nil, **)
             return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
 
-            Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call
+            Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call(binding: binding)
           end
 
           definition :prepare_project,

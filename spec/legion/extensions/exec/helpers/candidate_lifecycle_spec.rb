@@ -9,13 +9,9 @@ require 'legion/extensions/exec/helpers/isolated_ruby'
 # Each candidate invocation is a one-shot fresh process with disposable scratch. There is no persistent
 # candidate daemon; the process boundary is not an OS sandbox by itself.
 #
-# Remaining boundary (stated honestly):
-#   The seatbelt profile adds explicit denials: reads of declared protected paths, all writes outside
-#   the scratch directory, network, and process-fork. Read isolation is a deny-list of declared
-#   protected paths, not an allow-list; host paths the controller did not declare remain readable.
-#
-# Eval note: extensions/lex-eval/spec/legion/extensions/eval/helpers/candidate_execution_isolation_spec.rb
-# IsolatedRuby doc: lib/legion/extensions/exec/helpers/isolated_ruby.rb lines 11-15
+# The declared-read boundary permits scratch, adapter, runtime and approved libraries only.
+# Protected descendants override grants; external writes, network and forks remain denied.
+# These helper calls do not prove daemon restart, selection ownership or deployment reversal.
 RSpec.describe 'Candidate cold process lifecycle', if: RUBY_PLATFORM.include?('darwin') do
   let(:public_call) { Legion::Extensions::Exec::Helpers::PublicCall.new }
 
@@ -145,9 +141,9 @@ RSpec.describe 'Candidate cold process lifecycle', if: RUBY_PLATFORM.include?('d
     expect(second.dig(:execution, :source_sha256)).to eq(Digest::SHA256.hexdigest(beta_source))
   end
 
-  # -- rollback to the prior selection --
+  # -- repeat an earlier supplied source --
 
-  it 'restores the prior selection: rollback is a fresh invocation of the prior source' do
+  it 'executes earlier supplied source again in a fresh child' do
     public_call.call(source: alpha_source, module_name: 'LifecycleSelection', payloads: [{}])
     public_call.call(source: beta_source, module_name: 'LifecycleSelection', payloads: [{}])
     restored = public_call.call(source: alpha_source, module_name: 'LifecycleSelection', payloads: [{}])

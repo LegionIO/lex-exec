@@ -6,6 +6,9 @@ require 'tmpdir'
 require 'legion/json'
 require 'legion/logging'
 require 'legion/settings/helper'
+require 'securerandom'
+require 'legion/extensions/exec/helpers/source_manifest'
+require 'legion/extensions/exec/helpers/strict_json'
 
 module Legion
   module Extensions
@@ -20,10 +23,18 @@ module Legion
 
           def initialize(path:, **)
             @path = path
+            @requested_path = path
           end
 
-          def call(**)
+          def call(binding: nil, **)
+            @binding = binding
+            @executions = []
             return { success: false, error: :invalid_project } unless project?
+
+            if @binding
+              return bound_failure(reason: :invalid_binding) unless valid_binding?
+              return bound_failure(reason: :source_changed) unless @manifest.unchanged?(directory: @path)
+            end
 
             limits = settings[:verification]
             seconds = limits.fetch(:timeout_seconds)
@@ -39,6 +50,11 @@ module Legion
             FileUtils.mkdir_p(scratch)
             Dir.mktmpdir('project-check-', scratch) do |home|
               results = check_project(home: home)
+              if @binding
+                return bound_failure(reason: :source_changed) unless @manifest.unchanged?(directory: @path)
+
+                results = bound_report(result: results)
+              end
               log.info "operation=verify_project success=#{results[:success]} reason=#{results[:error]}"
               results
             end
@@ -48,6 +64,51 @@ module Legion
           end
 
           private
+
+          def valid_binding?
+            return false unless @requested_path == @path
+
+            fields = %i[project_ref scope_ref operation_id implementation_ref source_set_digest manifest check_contract_ref check_contract_digest
+                        check_contract]
+            return false unless @binding.is_a?(Hash) && @binding.keys.sort == fields.sort
+            return false unless (fields - %i[manifest check_contract]).all? { |key| @binding[key].is_a?(String) && !@binding[key].empty? }
+            unless @binding[:check_contract].is_a?(String) && Digest::SHA256.hexdigest(@binding[:check_contract]) == @binding[:check_contract_digest]
+              return false
+            end
+
+            @contract = Legion::Extensions::Exec::Helpers::StrictJson.new(bytes: @binding[:check_contract]).call
+            return false unless valid_check_contract?
+
+            @manifest = Legion::Extensions::Exec::Helpers::SourceManifest.new(document: @binding[:manifest])
+            @manifest.valid_project?(limits: settings[:isolation]) && @binding[:source_set_digest] == @manifest.source_set_digest
+          rescue Legion::Extensions::Exec::Helpers::StrictJson::Invalid, Legion::JSON::ParseError => e
+            handle_exception(e, level: :warn, operation: :project_binding)
+            false
+          end
+
+          def valid_check_contract?
+            return false unless @contract.is_a?(Hash) && @contract.keys.sort == %i[checks rspec_example_ids rubocop_paths schema_version]
+            return false unless @contract[:schema_version] == 1 && @contract[:checks] == %w[rspec rubocop]
+
+            %i[rspec_example_ids rubocop_paths].all? do |key|
+              rows = @contract[key]
+              rows.is_a?(Array) && !rows.empty? && rows.all? { |item| item.is_a?(String) && !item.empty? } && rows.uniq == rows
+            end
+          end
+
+          def bound_failure(reason:)
+            { success: false, status: :unassessed, schema_version: 2, reason: reason, executions: @executions }
+          end
+
+          def bound_report(result:)
+            report = { schema_version: 2, project_ref: @binding[:project_ref], scope_ref: @binding[:scope_ref],
+                       operation_id: @binding[:operation_id], implementation_ref: @binding[:implementation_ref],
+                       source_set_digest: @binding[:source_set_digest], check_contract_ref: @binding[:check_contract_ref],
+                       check_contract_digest: @binding[:check_contract_digest], executions: @executions, report: result }
+            complete = %i[rspec rubocop].all? { |check| result[check].is_a?(Hash) && result[check][:parsed].is_a?(Hash) }
+            status = complete ? :observed : :unassessed
+            result.merge(report, status: status, report_digest: Legion::Extensions::Exec::Helpers::SourceManifest.digest(value: report))
+          end
 
           def project?
             return false unless @path.is_a?(String) && !@path.strip.empty? && !@path.include?("\0")
@@ -62,10 +123,10 @@ module Legion
 
           def check_project(home:)
             suite = run_check(check: :rspec, home: home)
-            return { success: false, rspec: suite, error: suite[:error] } unless suite[:success]
+            return { success: false, rspec: suite, error: suite[:error] } unless suite[:success] || @binding
 
             lint = run_check(check: :rubocop, home: home)
-            { success: lint[:success], rspec: suite, rubocop: lint, error: lint[:error] }.compact
+            { success: suite[:success] && lint[:success], rspec: suite, rubocop: lint, error: suite[:error] || lint[:error] }.compact
           end
 
           def run_check(check:, home:)
@@ -81,12 +142,25 @@ module Legion
             data = json_load(File.binread(report, @limit))
             summary = check == :rspec ? suite_summary(data: data) : lint_summary(data: data)
             return { success: false, error: :invalid_report, exit_code: status.exitstatus } unless summary
+            return { success: false, error: :incomplete_checks, exit_code: status.exitstatus } if @binding && !complete_checks?(check: check, data: data)
 
             ok = status.success? && (check == :rspec ? summary[:passed] : summary[:clean])
-            { success: ok, exit_code: status.exitstatus, parsed: summary, error: ok ? nil : :unverified_checks }.compact
+            result = { success: ok, exit_code: status.exitstatus, parsed: summary, error: ok ? nil : :unverified_checks }.compact
+            result[:report_sha256] = Digest::SHA256.file(report).hexdigest if @binding
+            result
           rescue Legion::JSON::ParseError => e
             handle_exception(e, level: :warn, operation: :verify_project_report, check: check)
             { success: false, error: :invalid_report }
+          end
+
+          def complete_checks?(check:, data:)
+            if check == :rspec
+              ids = data[:examples].map { |row| row[:id] }
+              ids.all?(String) && ids.uniq == ids && ids.sort == @contract[:rspec_example_ids].sort
+            else
+              paths = data[:files].map { |row| relative_lint_path(path: row[:path]) }
+              paths.all?(String) && paths.sort == @contract[:rubocop_paths].sort
+            end
           end
 
           def valid_report?(path:)
@@ -97,14 +171,24 @@ module Legion
             remaining = @deadline - ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
             return unless remaining.positive?
 
+            started_at = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
             pid = ::Process.spawn(
               environment(home: home), RbConfig.ruby, Gem.bin_path('bundler', 'bundle'), *argv,
               chdir: @path, pgroup: true, in: File::NULL, out: File::NULL, err: File::NULL,
               unsetenv_others: true, close_others: true, rlimit_fsize: @limit
             )
+            execution = { start_id: SecureRandom.uuid, pid: pid, uid: ::Process.euid, started: true, terminal: false,
+                          executable: File.realpath(RbConfig.ruby), executable_sha256: Digest::SHA256.file(RbConfig.ruby).hexdigest,
+                          version: RUBY_VERSION, check: argv[1], exit_code: nil, signal: nil, elapsed_seconds: nil }
+            @executions << execution if @binding
             waiter = ::Process.detach(pid)
             complete = waiter.join(remaining)
-            waiter.value if complete
+            status = waiter.value if complete
+            if status && @binding
+              execution.merge!(terminal: true, exit_code: status.exitstatus, signal: status.termsig,
+                               elapsed_seconds: ::Process.clock_gettime(::Process::CLOCK_MONOTONIC) - started_at)
+            end
+            status
           ensure
             stop_check(waiter: waiter) if waiter && !complete
           end

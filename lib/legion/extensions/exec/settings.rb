@@ -9,6 +9,10 @@ module Legion
         {
           remote_invocable: true,
           mcp_tools:        true,
+          isolation:        {
+            timeout_seconds: 15, output_bytes: 1_048_576, input_bytes: 1_048_576,
+            source_bytes: 65_536, max_files: 512, python_runtime: nil
+          },
           verification:     {
             timeout_seconds: 300,
             report_bytes:    16_777_216
