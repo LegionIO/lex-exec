@@ -69,9 +69,8 @@ module Legion
           end
 
           # The published supervisor contract names each independent boundary input.
-          # rubocop:disable Metrics/ParameterLists
-          def launch(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, protected_paths: [],
-                     source_dir: nil, runtime: nil, cancellation: nil, **)
+          def launch(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, # rubocop:disable Metrics/ParameterLists
+                     protected_paths: [], source_dir: nil, runtime: nil, cancellation: nil, **)
             return { success: false, reason: :isolation_unavailable } unless self.class.available? && self.class.sandbox_available?
 
             boundary = prepare_boundary(dir: dir, entry: entry, input: input, load_paths: load_paths, timeout: timeout,
@@ -85,7 +84,6 @@ module Legion
             execute(boundary: boundary, profile: profile, runtime: runtime, input: input,
                     timeout: timeout, output_bytes: output_bytes, cancellation: cancellation)
           end
-          # rubocop:enable Metrics/ParameterLists
 
           private
 
