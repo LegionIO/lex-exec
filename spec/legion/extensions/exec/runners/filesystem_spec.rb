@@ -19,18 +19,9 @@ RSpec.describe Legion::Extensions::Exec::Runners::Filesystem do
     end
   end
 
-  describe '.ls' do
-    it 'lists the requested path' do
-      runner.ls(path: '/tmp/repo')
-      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'ls /tmp/repo', cwd: Dir.pwd)
-    end
-
-    it 'supports all and long flags together' do
-      runner.ls(path: '/tmp/repo', all: true, long: true)
-      expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'ls -al /tmp/repo', cwd: Dir.pwd)
-    end
+  it 'omits the retired directory listing method from discovery and invocation' do
+    expect(runner.definition_for(:ls)).to be_nil
+    expect(runner).not_to respond_to(:ls)
   end
 
   describe '.mkdir' do

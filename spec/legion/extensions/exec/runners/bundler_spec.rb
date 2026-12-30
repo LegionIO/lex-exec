@@ -25,6 +25,30 @@ RSpec.describe Legion::Extensions::Exec::Runners::Bundler do
     end
   end
 
+  describe '.prepare_project' do
+    it 'keeps prep out of remote and MCP exposure while allowing local calls with both surfaces enabled' do
+      expect(runner.definition_for(:prepare_project)).to include(remote_invocable: false, mcp_exposed: false)
+      preparation = instance_double(Legion::Extensions::Exec::Helpers::ProjectPreparation, call: success_result)
+      allow(Legion::Extensions::Exec::Helpers::ProjectPreparation).to receive(:new).with(path: '/tmp/gem').and_return(preparation)
+
+      result = Legion::Settings.with_overlay(extensions: { exec: { remote_invocable: true, mcp_tools: true } }) do
+        runner.prepare_project(path: '/tmp/gem')
+      end
+
+      expect(result).to eq(success_result)
+      expect(preparation).to have_received(:call)
+    end
+
+    it 'still refuses preparation when Exec is explicitly disabled' do
+      expect(Legion::Extensions::Exec::Helpers::ProjectPreparation).not_to receive(:new)
+      result = Legion::Settings.with_overlay(extensions: { exec: { enabled: false, remote_invocable: true, mcp_tools: true } }) do
+        runner.prepare_project(path: '/tmp/gem')
+      end
+
+      expect(result).to eq(success: false, error: :disabled)
+    end
+  end
+
   describe '.exec_rspec' do
     context 'when rspec succeeds' do
       let(:rspec_result) do

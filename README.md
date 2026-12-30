@@ -22,10 +22,12 @@ gem install lex-exec
 
 - **Shell** - Execute arbitrary shell commands against an allowlist
 - **Git** - Common git operations (init, add, commit, push, status, diff, branch, log, show, create_repo)
-- **Filesystem** - Native wrappers for common file commands (`pwd`, `ls`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, `rm`)
+- **Filesystem** - Native wrappers for common file commands (`pwd`, `mkdir`, `touch`, `cat`, `head`, `tail`, `wc`, `cp`, `mv`, `rm`)
 - **Bundler** - Run `bundle install`, `rspec`, and `rubocop` with structured output parsing
 
-All runner methods expose Legion definition metadata (`mcp_prefix`, category, inputs, idempotency, and trigger words) so the extension can be discovered as native tools. All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
+The dedicated `Filesystem.ls` wrapper is retired. Directory listing remains available through `client.execute(command: 'ls -la')` under the shell allowlist.
+
+Runner methods expose Legion definition metadata (`mcp_prefix`, category, inputs, idempotency, and trigger words) so the extension can be discovered as native tools. All shell execution goes through a `Sandbox` that checks the base command against an allowlist and rejects commands matching blocked patterns. Every execution is recorded in a thread-safe in-memory `AuditLog`.
 
 ## Allowlisted Commands
 
@@ -81,7 +83,7 @@ audit = Legion::Extensions::Exec::Runners::Shell.audit(limit: 50)
 
 ### Client interface
 
-`Legion::Extensions::Exec::Client` provides a unified interface delegating to all three runners:
+`Legion::Extensions::Exec::Client` provides a unified interface delegating to all four runners:
 
 ```ruby
 client = Legion::Extensions::Exec::Client.new(base_path: '/path/to/project')
@@ -104,7 +106,6 @@ client.create_repo(name: 'lex-foo', org: 'LegionIO', description: 'foo extension
 
 # Filesystem
 client.pwd
-client.ls(path: '/path/to/project', all: true, long: true)
 client.mkdir(path: '/path/to/project/tmp/reports')
 client.cat(path: '/path/to/project/README.md')
 client.head(path: '/path/to/project/CHANGELOG.md', lines: 20)
@@ -114,6 +115,36 @@ client.install
 client.exec_rspec(format: 'progress')
 client.exec_rubocop(autocorrect: false)
 ```
+
+### Local project verification
+
+The singleton flags `extensions.exec.remote_invocable` and
+`extensions.exec.mcp_tools` control fleet exposure and default to `true`.
+Project preparation and verification carry local-only runner metadata.
+Authorized in-process callers can use them independently of the fleet
+surface flags. Including `Legion::Extensions::Exec` in a host supplies
+instance predicates that decline remote invocation, MCP tools and deferred
+MCP discovery.
+
+```ruby
+client = Legion::Extensions::Exec::Client.new(base_path: '/path/to/reviewed/project')
+report = client.verify_project
+```
+
+Use this only with a trusted local project and reviewed dependencies.
+RSpec and RuboCop can execute project Ruby. A temporary home isolates
+their reports and is not a code sandbox. The operation uses the project's
+existing `Gemfile` and `Gemfile.lock`. It installs no dependencies, makes
+no source corrections and accepts no command or test-report arguments.
+
+The check reads a fresh full-suite report and requires at least one
+passing example with zero failures and zero errors outside examples.
+Only then does it run full-project lint. The result includes `success`,
+`rspec` and, if attempted, `rubocop`. Each measured check supplies
+`exit_code` and a `parsed` summary. A missing, oversized or inconsistent
+report fails the check. The two checks share
+`extensions.exec.verification.timeout_seconds` (300 seconds).
+`extensions.exec.verification.report_bytes` defaults to 16,777,216 per file.
 
 ### Git runner
 
@@ -153,7 +184,6 @@ Legion::Extensions::Exec::Runners::Git.create_repo(
 
 ```ruby
 Legion::Extensions::Exec::Runners::Filesystem.pwd(path: '/path/to/project')
-Legion::Extensions::Exec::Runners::Filesystem.ls(path: '/path/to/project', all: true, long: true)
 Legion::Extensions::Exec::Runners::Filesystem.mkdir(path: '/path/to/project/tmp/reports')
 Legion::Extensions::Exec::Runners::Filesystem.touch(path: '/path/to/project/tmp/report.txt')
 Legion::Extensions::Exec::Runners::Filesystem.cat(path: '/path/to/project/README.md')
@@ -234,6 +264,83 @@ bundle exec rspec
 bundle exec rubocop
 ```
 
+### Native candidate isolation checks
+
+`Helpers::PublicCall` requires the macOS seatbelt runtime at `/usr/bin/sandbox-exec`. An unsupported host returns `isolation_unavailable` before launching candidate code. The complete suite runs on Linux and macOS. Native boundary examples run on macOS, and the macOS CI job requires the runtime to be present for both supported Ruby versions.
+
+`IsolatedRuby` denies content reads outside the candidate scratch directory, entry file, Ruby/system runtime and explicitly declared library directories. Declared protected paths remain denied even inside a granted library. Filesystem metadata and the literal root directory remain readable for Ruby/dyld startup; this does not grant descendant contents. Ruby's resolver may read the canonical `/etc/resolv.conf` file during initialization, not its containing directory or other system configuration. Writes stay inside scratch; network and process-fork are denied. PublicCall allocates scratch outside a caller's private `TMPDIR`, so protecting a verifier workspace does not expose it or prevent the candidate from loading.
+
+The native regressions exercise a real declared dependency, undeclared home/system/adjacent-trial reads, protected descendants, writes, network and fork. Inert source staging alone is not isolation; the verifier must invoke candidates through this boundary and keep reviewer authority outside it.
+
 ## License
 
 MIT
+
+## Source-bound local observations
+
+`PublicCall#call_manifest` and `PublicPythonCall#call_manifest` run one exact public
+JSON object in a fresh child and return execution measurements. They use no
+Developer records, task routing, scorer, expected answer or domain selection.
+Existing `PublicCall#call` single-file batching keeps its signature and results.
+
+Both adapters use the same macOS seatbelt supervisor. Linux/Windows and missing
+seatbelt return unavailable before launch. Python defaults to unavailable until
+an operator supplies a canonical pinned CPython 3 descriptor in
+`extensions.exec.isolation.python_runtime`; no PATH lookup or installation occurs.
+A configured descriptor has `adapter`, `executable`, `executable_sha256`, `version`
+and `read_roots`. Ruby's server descriptor is `IsolatedRuby.runtime`. Paths belong
+to the server; inputs cannot select commands or flags. Runtime roots must contain
+only the pinned runtime and stdlib, excluding user/site packages and project data.
+
+The local v1 manifest has `schema_version: 1`, `entries`, `source_set_digest`,
+`entry`, `receiver`, `method`, `calling_convention: 'keyword'`, `dependencies`,
+and optional opaque `material_ref`. Every entry supplies `path`, `role`, integer
+`mode` (0644 or 0444), `byte_length`, lowercase `sha256` and exact `bytes`.
+Paths are unique normalized UTF-8 relative paths. Ruby files retain nested modules
+and sibling requires; Python retains package paths and `__init__.py`. Package
+dependencies are manifested source files with their named role, plus explicit
+`{name, version, sha256}` commitments. Native candidate packages are unsupported.
+No checkout, installed candidate or evaluator store is substituted for missing files.
+
+Source identity hashes `Legion::JSON.dump` of the fixed-order object
+`{schema_version: 1, entries: [{path,role,mode,byte_length,sha256}], dependencies:
+[{name,version,sha256}]}`. Entries sort by path bytes; dependencies sort by name
+bytes. A dependency digest hashes its role's ordered entry metadata array. Bytes
+and provenance are excluded from metadata serialization because each file's exact
+bytes already have its recorded digest. `SourceManifest#source_set_digest` and
+`#implementation_digest(runtime:)` expose the shared calculations. Implementation
+identity hashes fixed-order `{schema_version,source_set_digest,entry,receiver,
+method,calling_convention,runtime: {adapter,executable_sha256,version}}`; it contains
+no machine paths.
+
+`public_input` is the exact UTF-8 JSON object **String**, not a Ruby Hash;
+`input_digest` hashes those exact bytes. Output must be one complete JSON object
+`{output,unchanged}` without duplicate keys or extra output. The output may be any
+JSON value. `output_digest` hashes its original serialized value bytes;
+`raw_string_sha256` separately hashes a String's exact decoded UTF-8 bytes.
+`observation_digest` hashes the fixed-order v1 measurement before adding that
+digest. Source/input/runtime/callable identities and parent-observed process
+start, terminal, deadline, limit, exit and profile evidence remain explicit.
+Every actual execution receipt includes the loaded Exec `package_version` and its validated source, declared callable and exact input commitments, including unassessed failures. Interpreter identity remains separately pinned under `runtime`. These identify the submitted invocation, not proof that it completed. Bounded stdout/stderr transcripts remain losslessly base64-encoded on execution receipts, including failures. Candidate output and mutation assertions remain untrusted data. `observed`,
+`unassessed`, `unavailable` and `refused` describe completeness, never correctness,
+authorization, activation or release. Each call executes again; replay custody
+belongs to the consuming operation.
+
+Default manifest limits are 15 seconds, 1 MiB each of input/output, 64 KiB of
+complete source and 512 files. Positive overrides cannot exceed 30 seconds,
+1 MiB each of input/output, 64 KiB source or 512 files. Cancellation is a local
+supervisor callable; it never becomes serialized business data. Source remains
+read-only; network, external writes and additional processes remain denied.
+
+Trusted `ProjectVerification#call(binding: ...)` additionally accepts a local
+binding containing project/scope/operation/implementation references,
+`source_set_digest`, `manifest`, `check_contract_ref`, `check_contract_digest`
+and exact `check_contract` JSON bytes. Its source-set manifest has only
+`schema_version`, `entries`, `source_set_digest`, `dependencies`. The project-owned
+v1 check contract declares `checks: ['rspec','rubocop']`, complete unique
+`rspec_example_ids` and complete `rubocop_paths`, plus `schema_version: 1`.
+RSpec coverage requires exact membership without duplicate IDs, independently of execution order. Bound calls measure both mandatory checks even when RSpec fails; an incomplete report stays unassessed. The caller establishes project approval. Exec verifies the source before and
+after native checks and adds schema-2 binding, execution and full report digests.
+Unbound legacy reports keep their original shape. Project verification keeps its
+separate 300-second/16-MiB defaults and executes trusted project code; it provides
+no candidate isolation or authority to publish or ship.
