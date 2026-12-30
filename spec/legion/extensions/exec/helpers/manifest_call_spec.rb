@@ -65,6 +65,18 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
   end
 
   context 'with actual native supervision', if: RUBY_PLATFORM.include?('darwin') do
+    it 'validates a supplied runtime before direct supervisor launch without a source subtree' do
+      expect(Process).not_to receive(:spawn)
+      Dir.mktmpdir('runtime-refusal-') do |directory|
+        scratch = File.realpath(directory)
+        result = Legion::Extensions::Exec::Helpers::IsolatedProcess.new.launch(
+          dir: scratch, entry: described_class::ENTRY, input: '{}', runtime: { adapter: 'ruby' },
+          load_paths: [scratch], timeout: 1, output_bytes: 64
+        )
+        expect(result).to include(success: false, reason: :runtime_unavailable)
+      end
+    end
+
     it 'loads nested Ruby and its complete sibling, binds exact bytes and starts a fresh child for each input' do
       first = invoke
       second = invoke
@@ -77,7 +89,8 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
         expect(observation[:observation_digest]).to eq(
           Legion::Extensions::Exec::Helpers::SourceManifest.digest(value: observation.except(:observation_digest))
         )
-        expect(result[:execution]).to include(started: true, terminal: true, exit_code: 0)
+        expect(result[:execution]).to include(started: true, terminal: true, exit_code: 0,
+                                              package_version: Gem.loaded_specs.fetch('lex-exec').version.to_s)
         expect(result[:execution][:stdout_base64].unpack1('m0')).to start_with('{')
         expect { Process.waitpid(result[:execution][:pid], Process::WNOHANG) }.to raise_error(Errno::ECHILD)
       end
@@ -97,13 +110,18 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
         calls > 1
       })
       expect(cancelled).to include(status: :unassessed, reason: :cancelled)
-      expect(cancelled[:execution]).to include(started: true, terminal: true)
+      expect(cancelled[:execution]).to include(started: true, terminal: true,
+                                               package_version: Gem.loaded_specs.fetch('lex-exec').version.to_s)
+      expect(cancelled[:execution][:invocation]).to include(source_set_digest: manifest[:source_set_digest],
+                                                            input_digest:      Digest::SHA256.hexdigest(input))
       expect { Process.waitpid(cancelled[:execution][:pid], Process::WNOHANG) }.to raise_error(Errno::ECHILD)
       ['exit! 7', "puts '{}'; exit! 0", "$stdout.write('x' * 1_100_000); $stdout.flush; exit! 0"].each do |body|
         document = source_manifest(files: { 'bad.rb' => body }, entry: 'bad.rb', receiver: 'Absent')
         result = invoke(document: document)
         expect(result).to include(status: :unassessed)
         expect(result[:execution]).to include(started: true, terminal: true)
+        expect(result[:execution][:invocation]).to include(source_set_digest: document[:source_set_digest],
+                                                           input_digest:      Digest::SHA256.hexdigest(input))
         expect { Process.waitpid(result[:execution][:pid], Process::WNOHANG) }.to raise_error(Errno::ECHILD)
       end
     end
@@ -120,6 +138,8 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
       result = invoke
       expect(result).to include(status: :unassessed)
       expect(result[:execution]).to include(started: true, terminal: false)
+      expect(result[:execution][:invocation]).to include(source_set_digest: manifest[:source_set_digest],
+                                                         input_digest:      Digest::SHA256.hexdigest(input))
       expect { Process.waitpid(result[:execution][:pid], Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
 

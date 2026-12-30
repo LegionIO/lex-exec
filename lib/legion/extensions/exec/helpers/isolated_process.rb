@@ -76,7 +76,7 @@ module Legion
             boundary = prepare_boundary(dir: dir, entry: entry, input: input, load_paths: load_paths, timeout: timeout,
                                         output_bytes: output_bytes, protected_paths: protected_paths, source_dir: source_dir)
             return { success: false, reason: :invalid_boundary } unless boundary
-            return { success: false, reason: :runtime_unavailable } if source_dir && !valid_runtime?(runtime: runtime)
+            return { success: false, reason: :runtime_unavailable } if (source_dir || runtime) && !valid_runtime?(runtime: runtime)
             return { success: false, reason: :cancelled } if cancellation&.call
 
             profile = build_profile(scratch: boundary[:scratch], entry: boundary[:entry], libraries: boundary[:libraries],

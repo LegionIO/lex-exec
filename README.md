@@ -321,7 +321,7 @@ JSON value. `output_digest` hashes its original serialized value bytes;
 `observation_digest` hashes the fixed-order v1 measurement before adding that
 digest. Source/input/runtime/callable identities and parent-observed process
 start, terminal, deadline, limit, exit and profile evidence remain explicit.
-Bounded stdout/stderr transcripts remain losslessly base64-encoded on execution receipts, including failures. Candidate output and mutation assertions remain untrusted data. `observed`,
+Every actual execution receipt includes the loaded Exec `package_version` and its validated source, declared callable and exact input commitments, including unassessed failures. Interpreter identity remains separately pinned under `runtime`. These identify the submitted invocation, not proof that it completed. Bounded stdout/stderr transcripts remain losslessly base64-encoded on execution receipts, including failures. Candidate output and mutation assertions remain untrusted data. `observed`,
 `unassessed`, `unavailable` and `refused` describe completeness, never correctness,
 authorization, activation or release. Each call executes again; replay custody
 belongs to the consuming operation.

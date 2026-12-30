@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.25] - 2026-12-30
+
+### Fixed
+- Retain the validated parent-side source, declared callable and exact input commitments on every started manifest execution receipt, including cancellation, crash, invalid output and missing terminal proof. These commitments identify the submitted invocation; they never claim the callable completed or that child-supplied identity is trusted.
+- Report the actually loaded Exec package version separately from the pinned interpreter version and executable digest.
+- Validate any supplied runtime descriptor before launch, including direct supervisor calls without a source subtree; legacy Ruby delegation retains its existing policy.
+
 ## [0.1.24] - 2026-12-30
 
 ### Added

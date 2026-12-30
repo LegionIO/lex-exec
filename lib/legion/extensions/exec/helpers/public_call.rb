@@ -4,6 +4,7 @@ require 'digest/sha2'
 require 'tmpdir'
 require 'etc'
 require 'legion/json'
+require 'legion/extensions/exec/version'
 require 'legion/extensions/exec/helpers/isolated_ruby'
 require 'legion/extensions/exec/helpers/source_manifest'
 require 'legion/extensions/exec/helpers/strict_json'
@@ -80,6 +81,7 @@ module Legion
                                                  input: input, runtime: runtime, load_paths: adapter_load_paths(source_dir: source_dir),
                                                  timeout: limits[:timeout_seconds], output_bytes: limits[:output_bytes],
                                                  protected_paths: protected_paths, cancellation: cancellation)
+              bind_invocation(result: result, source: source, runtime: runtime, input_digest: input_digest)
               unless source.unchanged?(directory: source_dir, staged: true)
                 return manifest_failure(status: :unassessed, reason: :source_changed,
                                         execution: result[:execution])
@@ -132,6 +134,18 @@ module Legion
           def manifest_failure(status:, reason:, execution: nil)
             { success: false, status: status, observation: nil,
               execution: execution || { started: false, terminal: false }, reason: reason }
+          end
+
+          def bind_invocation(result:, source:, runtime:, input_digest:)
+            return unless result[:execution] && result[:execution][:started]
+
+            manifest = source.document
+            result[:execution][:package_version] = Legion::Extensions::Exec::VERSION
+            result[:execution][:invocation] = {
+              schema_version: 1, implementation_digest: source.implementation_digest(runtime: runtime),
+              source_set_digest: source.source_set_digest, entry: manifest[:entry], receiver: manifest[:receiver],
+              method: manifest[:method], calling_convention: manifest[:calling_convention], input_digest: input_digest
+            }
           end
 
           def manifest_observation(result:, source:, runtime:, input_digest:)
