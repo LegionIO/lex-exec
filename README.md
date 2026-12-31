@@ -1,6 +1,11 @@
 # lex-exec
 
-Sandboxed shell execution extension for LegionIO. Runs shell commands, git operations, and bundler workflows with allowlist enforcement and an in-memory audit log. Used by agentic swarm pipelines (e.g., `lex-swarm-github`) to validate and publish generated extensions.
+Exec owns local command/process execution and provider-neutral local Git state.
+The ordinary shell runner enforces an allowlist and blocked patterns; it is not
+an OS sandbox. Untrusted candidate execution uses the separate native isolated
+process boundary described below.
+
+Local shell, Git and bundler execution for LegionIO with allowlist enforcement and an in-memory audit log. Workflows can use it independently of agentic extensions; isolated candidate execution is a distinct operation.
 
 ## Installation
 
@@ -234,6 +239,24 @@ count missing exit codes as unsuccessful observations.
 
 ### Git runner
 
+Git is a local repository protocol here: working trees, refs, commits, ancestry
+and registered push URLs. `CheckoutIdentity` performs local Git reads and accepts
+independently supplied transport/host/port/path identities; it has no GitHub API,
+organization or provider selector. Its native regressions use a non-GitHub
+`example.invalid` remote, SSH and explicit ports. Applications retain repository
+intent and publication decisions; the same generic contract serves Developer,
+Validator and Factory without a dependency on a GitHub integration.
+
+The pre-existing `create_repo(name:, org: 'LegionIO', public: true, ...)` is a
+separate legacy GitHub CLI contract: it creates in the selected organization,
+honors visibility and clones locally. It predates this PR and is retained for
+released clients. The current native `lex-github` repository creator handles
+authenticated-user repository creation and does not provide equivalent
+organization-plus-clone behavior. No API substitution, cross-LEX forwarding or
+silent removal is made here. A real migration requires the receiving owner and
+an explicitly compatible caller release; local Git work does not move behind
+an HTTP API.
+
 ```ruby
 # Initialize a new repo
 Legion::Extensions::Exec::Runners::Git.init(path: '/path/to/dir')
@@ -344,6 +367,38 @@ lex-exec (Git.commit + Git.push)    # commits and pushes validated extension
 
 ## Development
 
+The test-only dependency on published `legionio 1.9.52` exercises the actual
+native Definitions owner through its public require without starting the Host.
+Standalone subprocess cases also run without selecting Host and then load that
+same real owner after Exec, verifying retained metadata. Exec adds no Host
+runtime dependency or copied test DSL. Its published standalone metadata
+compatibility remains when the optional owner is genuinely absent; selected
+native-owner load failures propagate.
+
+All repository helpers are public computations at their non-runner owner.
+Git, Filesystem and Bundler keep public singleton operations, preserving their
+existing instance-route absence. Shell still exposes only execute/audit, and
+its former implementation helpers live in Sandbox/AuditLog. Fleet/MCP flags and
+the explicit local-only project metadata retain their existing values. Native
+Host dispatch is responsible for enforcing transport eligibility; definition
+metadata alone is not an AMQP authorization boundary.
+
+Command diagnostics and audit entries retain safe executable labels, status,
+duration and byte counts rather than raw command arguments or authentication
+data. Actual command, environment and authentication behavior are unchanged.
+Python virtualenv and materialization defaults live in Exec settings. Existing
+optional fleet/worktree configuration and positional helper calls remain
+supported at the producer; the old dynamic constant names resolve current
+settings without caching settings-derived constants.
+Those legacy reads remain compatible; Ruby constant enumeration no longer
+advertises environment-dependent values as immutable constants. Native
+worktree/materializer identifiers must be a single normalized relative path
+component; ordinary integer IDs and positional task-ID calls are retained.
+Legacy textual summaries remain approximate diagnostics, and missing/zero/all
+pending test evidence, missing lint coverage and nonempty Git status cannot
+claim passing/clean results. Artifact-bound verification continues to use the
+separate complete native report contract.
+
 ```bash
 bundle install
 bundle exec rspec
@@ -351,6 +406,15 @@ bundle exec rubocop
 ```
 
 ### Native candidate isolation checks
+
+The separate legacy `--disable-gems` child keeps the minimal stdlib JSON wire
+codec at its external-process boundary. Loading additional framework packages
+there would require new readable dependency paths on some supported runtimes.
+This standards pass does not expand that read grant, inherit user/project
+paths, replace the protocol or introduce another serializer. Legion-side
+runtime code uses `Legion::JSON`; manifest processing uses its already declared
+native JSON runtime. The existing RubyGems capability check in the supervisor
+and all confinement regressions are preserved.
 
 `Helpers::PublicCall` requires the macOS seatbelt runtime at `/usr/bin/sandbox-exec`. An unsupported host returns `isolation_unavailable` before launching candidate code. The complete suite runs on Linux and macOS. Native boundary examples run on macOS, and the macOS CI job requires the runtime to be present for both supported Ruby versions.
 

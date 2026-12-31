@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'fileutils'
+require 'legion/logging/helper'
+require 'legion/settings/helper'
 
 module Legion
   module Extensions
@@ -8,7 +10,11 @@ module Legion
       module Helpers
         module RepoMaterializer
           class << self
-            def materialize(work_item:, credential_provider: nil)
+            include Legion::Logging::Helper
+            include Legion::Settings::Helper
+
+            def materialize(work_item:, credential_provider: nil, **)
+              log.info 'operation=materialize_repository status=started'
               strategy = resolve_strategy
               case strategy
               when :clone
@@ -18,30 +24,29 @@ module Legion
               end
             end
 
-            def release(work_item:)
+            def release(work_item:, **)
               repo_path = build_repo_path(work_item)
-              Helpers::Worktree.remove(task_id: work_item[:task_id], repo_path: repo_path)
+              Legion::Extensions::Exec::Helpers::Worktree.remove(task_id: work_item[:task_id], repo_path: repo_path)
             end
-
-            private
 
             def resolve_strategy
-              raw = Legion::Settings.dig(:fleet, :materialization, :strategy) if defined?(Legion::Settings)
-              (raw || :clone).to_sym
+              raw = Legion::Settings.dig(:fleet, :materialization, :strategy)
+              (raw || settings[:materialization][:strategy]).to_sym
             end
 
-            def materialize_via_clone(work_item:, credential_provider:)
-              url = apply_credentials(work_item[:repo_url], credential_provider)
-              depth = Legion::Settings.dig(:fleet, :git, :depth) if defined?(Legion::Settings)
+            def materialize_via_clone(work_item:, credential_provider:, **)
               repo_path = build_repo_path(work_item)
+              url = apply_credentials(url: work_item[:repo_url], credential_provider: credential_provider)
+              depth = Legion::Settings.dig(:fleet, :git, :depth) || settings[:git][:depth]
 
               begin
                 ::FileUtils.mkdir_p(::File.dirname(repo_path))
-              rescue StandardError => e
+              rescue IOError, SystemCallError => e
+                handle_exception(e, level: :warn, operation: :materialize_repository_directory)
                 return { success: false, reason: :mkdir_failed, error: e.message }
               end
 
-              clone_result = Runners::Git.clone(url: url, path: repo_path, depth: depth)
+              clone_result = Legion::Extensions::Exec::Runners::Git.clone(url: url, path: repo_path, depth: depth)
               unless clone_result[:success]
                 return {
                   success:      false,
@@ -52,7 +57,7 @@ module Legion
                 }
               end
 
-              worktree_result = Helpers::Worktree.create(
+              worktree_result = Legion::Extensions::Exec::Helpers::Worktree.create(
                 task_id:   work_item[:task_id],
                 branch:    work_item[:branch],
                 base_ref:  work_item[:base_ref] || 'HEAD',
@@ -60,10 +65,11 @@ module Legion
               )
               return { success: false, error: worktree_result[:message] } unless worktree_result[:success]
 
+              log.info 'operation=materialize_repository status=completed'
               { success: true, workspace_path: worktree_result[:path], branch: worktree_result[:branch], repo_path: repo_path }
             end
 
-            def apply_credentials(url, credential_provider)
+            def apply_credentials(url:, credential_provider:, **)
               return url unless credential_provider
 
               result = credential_provider.call(url)
@@ -73,10 +79,11 @@ module Legion
             end
 
             def build_repo_path(work_item)
-              base = (Legion::Settings.dig(:fleet, :workspace, :repo_base) if defined?(Legion::Settings))
-              base ||= '/tmp/legion-repos'
-              repo_name = ::File.basename(work_item[:repo_url], '.git')
-              ::File.join(base, work_item[:task_id].to_s, repo_name)
+              base = Legion::Settings.dig(:fleet, :workspace, :repo_base)
+              base ||= settings[:materialization][:repo_base]
+              repo_name = Legion::Extensions::Exec::Helpers::Worktree.path_component(value: ::File.basename(work_item[:repo_url], '.git'))
+              task_id = Legion::Extensions::Exec::Helpers::Worktree.path_component(value: work_item[:task_id])
+              ::File.join(base, task_id, repo_name)
             end
           end
         end

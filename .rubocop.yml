@@ -1,2 +1,6 @@
 inherit_gem:
   rubocop-legion: config/lex.yml
+
+# Public helper/Shell instance methods must not become implicit private methods.
+Style/ModuleFunction:
+  EnforcedStyle: extend_self

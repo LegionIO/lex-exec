@@ -27,12 +27,12 @@ module Legion
           OUTPUT_BYTES = 1_048_576
           BOOLEAN_VALUES = [true, false].freeze
 
-          def call(source:, module_name:, payloads:, protected_paths: nil)
+          def call(source:, module_name:, payloads:, protected_paths: nil, **)
             return { success: false, reason: invalid_reason(source: source, module_name: module_name, payloads: payloads) } unless valid_request?(
               source: source, module_name: module_name, payloads: payloads
             )
 
-            input = json_generate({ module_name: module_name, payloads: payloads })
+            input = json_dump({ module_name: module_name, payloads: payloads })
             result = Dir.mktmpdir('public-call-', Etc.systmpdir) do |dir|
               File.binwrite(File.join(dir, 'candidate.rb'), source)
               Legion::Extensions::Exec::Helpers::IsolatedRuby.new.launch(dir: dir, entry: ENTRY, input: input, load_paths: [dir],
@@ -41,7 +41,7 @@ module Legion
             end
             return result unless result[:success]
 
-            observations = json_parse(result.fetch(:output))
+            observations = json_load(result.fetch(:output))
             return { success: false, reason: :invalid_output } unless valid_observations?(observations: observations, count: payloads.size)
 
             { success: true, observations: observations,
@@ -103,25 +103,23 @@ module Legion
             manifest_failure(status: :unassessed, reason: :execution_unavailable, execution: result && result[:execution])
           end
 
-          private
-
           def adapter = 'ruby'
           def adapter_entry = ENTRY
           def configured_runtime = Legion::Extensions::Exec::Helpers::IsolatedRuby.runtime
           def launcher_class = Legion::Extensions::Exec::Helpers::IsolatedProcess
 
-          def adapter_load_paths(source_dir:)
+          def adapter_load_paths(source_dir:, **)
             [source_dir, *Gem.loaded_specs.values_at('legion-json', 'multi_json', 'json').compact.flat_map(&:full_require_paths)]
           end
 
-          def valid_limits?(limits:)
+          def valid_limits?(limits:, **)
             limits.is_a?(Hash) && %i[timeout_seconds output_bytes input_bytes source_bytes max_files].all? do |key|
               max = { timeout_seconds: 30, output_bytes: 1_048_576, input_bytes: 1_048_576, source_bytes: 65_536, max_files: 512 }
               limits[key].is_a?(Integer) && limits[key].positive? && limits[key] <= max[key]
             end
           end
 
-          def valid_manifest_input?(bytes:, digest:, limit:)
+          def valid_manifest_input?(bytes:, digest:, limit:, **)
             return false unless bytes.is_a?(String) && bytes.bytesize <= limit &&
                                 Legion::Extensions::Exec::Helpers::SourceManifest.checksum?(value: digest) && Digest::SHA256.hexdigest(bytes) == digest
 
@@ -131,12 +129,12 @@ module Legion
             false
           end
 
-          def manifest_failure(status:, reason:, execution: nil)
+          def manifest_failure(status:, reason:, execution: nil, **)
             { success: false, status: status, observation: nil,
               execution: execution || { started: false, terminal: false }, reason: reason }
           end
 
-          def bind_invocation(result:, source:, runtime:, input_digest:)
+          def bind_invocation(result:, source:, runtime:, input_digest:, **)
             return unless result[:execution] && result[:execution][:started]
 
             manifest = source.document
@@ -148,7 +146,7 @@ module Legion
             }
           end
 
-          def manifest_observation(result:, source:, runtime:, input_digest:)
+          def manifest_observation(result:, source:, runtime:, input_digest:, **)
             decoder = Legion::Extensions::Exec::Helpers::StrictJson.new(bytes: result[:output])
             row = decoder.call
             valid = row.is_a?(Hash) && row.keys.sort == %i[output unchanged] && BOOLEAN_VALUES.include?(row[:unchanged])
@@ -168,14 +166,14 @@ module Legion
             manifest_failure(status: :unassessed, reason: :invalid_output, execution: result[:execution])
           end
 
-          def invalid_reason(source:, module_name:, payloads:)
+          def invalid_reason(source:, module_name:, payloads:, **)
             return :invalid_source unless valid_source?(source)
             return :invalid_module unless valid_module?(module_name)
 
             :invalid_payloads unless valid_payloads?(payloads)
           end
 
-          def valid_request?(source:, module_name:, payloads:)
+          def valid_request?(source:, module_name:, payloads:, **)
             valid_source?(source) && valid_module?(module_name) && valid_payloads?(payloads)
           end
 
@@ -191,13 +189,13 @@ module Legion
             payloads.is_a?(Array) && payloads.size.between?(1, 1024) && payloads.all?(Hash)
           end
 
-          def valid_observations?(observations:, count:)
+          def valid_observations?(observations:, count:, **)
             observations.is_a?(Array) && observations.size == count && observations.all? do |row|
               row.is_a?(Hash) && row.size == 2 && row.key?(:output) && BOOLEAN_VALUES.include?(row[:unchanged])
             end
           end
 
-          def execution_record(result:, source:)
+          def execution_record(result:, source:, **)
             { boundary: result[:boundary], pid: result[:pid], uid: result[:uid],
               profile_sha256: result[:profile_sha256],
               source_sha256: Digest::SHA256.hexdigest(source),

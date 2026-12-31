@@ -17,7 +17,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::VerifiedWrite do
     end
   end
 
-  def write(path: self.path, content: self.content, expected: nil, root: workspace)
+  def write(path: self.path, content: self.content, expected: nil, root: workspace, **)
     described_class.write(workspace_path: root, path: path, content: content, expected_sha256: expected)
   end
 
@@ -150,6 +150,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::VerifiedWrite do
   it 'adds no discovered runner, client or definition surface' do
     expect(Legion::Extensions::Exec::Client.instance_methods(false)).not_to include(:write, :verified_write)
     expect(Legion::Extensions::Exec::Runners::Filesystem.definitions.keys).not_to include(:write, :verified_write)
-    expect(described_class.singleton_methods(false)).to eq([:write])
+    expect(described_class).not_to respond_to(:definitions)
+    expect(Legion::Extensions::Exec::Runners.constants(false)).not_to include(:VerifiedWrite)
   end
 end

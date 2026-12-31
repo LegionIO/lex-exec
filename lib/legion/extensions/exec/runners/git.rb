@@ -1,19 +1,19 @@
 # frozen_string_literal: true
 
 require 'shellwords'
+require 'legion/logging/helper'
+require 'legion/settings/helper'
 
 module Legion
   module Extensions
     module Exec
       module Runners
-        module Git # rubocop:disable Legion/Extension/RunnerIncludeHelpers
+        module Git
+          include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
+                                                      Legion::Extensions::Helpers.const_defined?(:Lex, false)
+          extend Legion::Logging::Helper
+          extend Legion::Settings::Helper
           extend Legion::Extensions::Definitions
-
-          module_function
-
-          def self.trigger_words
-            %w[git repo repository status diff add commit branch checkout clone fetch push]
-          end
 
           definition :init,
                      desc:          'Initialize a git repository at the target path',
@@ -22,10 +22,6 @@ module Legion
                      mcp_tier:      :standard,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[git init repository]
-
-          def init(path:, **)
-            Runners::Shell.execute(command: 'git init', cwd: path)
-          end
 
           definition :add,
                      desc:          'Stage files in a git repository',
@@ -37,11 +33,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[git add stage files]
 
-          def add(path:, files: '.', **)
-            cmd = files == '.' ? 'git add -A' : "git add #{shellwords_join(Array(files))}"
-            Runners::Shell.execute(command: cmd, cwd: path)
-          end
-
           definition :commit,
                      desc:          'Create a git commit with a message',
                      mcp_prefix:    'exec.git.commit',
@@ -51,10 +42,6 @@ module Legion
                                                     message: { type: 'string' } },
                                       required:   %w[path message] },
                      trigger_words: %w[git commit message]
-
-          def commit(path:, message:, **)
-            Runners::Shell.execute(command: "git commit -m #{Shellwords.shellescape(message)}", cwd: path)
-          end
 
           definition :push,
                      desc:          'Push a git branch to a remote',
@@ -68,10 +55,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[git push remote upstream branch]
 
-          def push(path:, remote: nil, branch: nil, set_upstream: false, **)
-            Runners::Shell.execute(command: push_command(remote: remote, branch: branch, set_upstream: set_upstream), cwd: path)
-          end
-
           definition :status,
                      desc:          'Return git porcelain status and parsed working tree state',
                      mcp_prefix:    'exec.git.status',
@@ -80,14 +63,6 @@ module Legion
                      idempotent:    true,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[git status changes working-tree]
-
-          def status(path:, **)
-            result = Runners::Shell.execute(command: 'git status --porcelain', cwd: path)
-            return result unless result[:success] # rubocop:disable Legion/Extension/RunnerReturnHash
-
-            parsed = Helpers::ResultParser.parse_git_status(result[:stdout] || '')
-            result.merge(parsed: parsed)
-          end
 
           definition :diff,
                      desc:          'Show unstaged, staged, or ref-specific git diff output',
@@ -102,15 +77,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[git diff patch changes staged]
 
-          def diff(path:, staged: false, ref: nil, files: nil, **)
-            args = ['git diff']
-            args << '--cached' if staged
-            args << Shellwords.shellescape(ref) if ref
-            args << '--' if files
-            args << shellwords_join(Array(files)) if files
-            Runners::Shell.execute(command: args.join(' '), cwd: path)
-          end
-
           definition :branch,
                      desc:          'List local or all git branches',
                      mcp_prefix:    'exec.git.branch',
@@ -121,11 +87,6 @@ module Legion
                                                     all:  { type: 'boolean' } },
                                       required:   ['path'] },
                      trigger_words: %w[git branch branches]
-
-          def branch(path:, all: false, **)
-            command = all ? 'git branch --all' : 'git branch'
-            Runners::Shell.execute(command: command, cwd: path)
-          end
 
           definition :log,
                      desc:          'Show recent git commit history',
@@ -139,12 +100,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[git log history commits]
 
-          def log(path:, max_count: 20, oneline: true, **)
-            args = ['git log', "--max-count=#{Integer(max_count)}"]
-            args << '--oneline' if oneline
-            Runners::Shell.execute(command: args.join(' '), cwd: path)
-          end
-
           definition :show,
                      desc:          'Show a git object, commit, or ref',
                      mcp_prefix:    'exec.git.show',
@@ -155,10 +110,6 @@ module Legion
                                                     ref:  { type: 'string' } },
                                       required:   ['path'] },
                      trigger_words: %w[git show commit ref]
-
-          def show(path:, ref: 'HEAD', **)
-            Runners::Shell.execute(command: "git show #{Shellwords.shellescape(ref)}", cwd: path)
-          end
 
           definition :create_repo,
                      desc:          'Create and clone a GitHub repository using gh',
@@ -172,14 +123,6 @@ module Legion
                                       required:   ['name'] },
                      trigger_words: %w[github repo create clone]
 
-          def create_repo(name:, org: 'LegionIO', description: '', public: true, **)
-            visibility = public ? '--public' : '--private'
-            Runners::Shell.execute(
-              command: "gh repo create #{Shellwords.shellescape("#{org}/#{name}")} #{visibility} --description #{Shellwords.shellescape(description)} --clone",
-              cwd:     Dir.pwd
-            )
-          end
-
           definition :clone,
                      desc:          'Clone a git repository with optional depth and branch',
                      mcp_prefix:    'exec.git.clone',
@@ -192,16 +135,6 @@ module Legion
                                       required:   %w[url path] },
                      trigger_words: %w[git clone repository checkout]
 
-          def clone(url:, path:, depth: nil, branch: nil, **)
-            resolved_depth = depth
-            resolved_depth ||= Legion::Settings.dig(:fleet, :git, :depth) if defined?(Legion::Settings)
-            args = ['git clone']
-            args << "--depth #{resolved_depth}" if resolved_depth
-            args << "--branch #{Shellwords.shellescape(branch)}" if branch
-            args << Shellwords.shellescape(url) << Shellwords.shellescape(path)
-            Runners::Shell.execute(command: args.join(' '), cwd: Dir.pwd)
-          end
-
           definition :fetch,
                      desc:          'Fetch git remotes and prune deleted branches',
                      mcp_prefix:    'exec.git.fetch',
@@ -212,11 +145,6 @@ module Legion
                                                     remote: { type: 'string' } },
                                       required:   ['path'] },
                      trigger_words: %w[git fetch remote prune]
-
-          def fetch(path:, remote: nil, **)
-            cmd = remote ? "git fetch #{Shellwords.shellescape(remote)} --prune" : 'git fetch --all --prune'
-            Runners::Shell.execute(command: cmd, cwd: path)
-          end
 
           definition :checkout,
                      desc:          'Checkout a git ref or create a branch',
@@ -229,21 +157,92 @@ module Legion
                                       required:   %w[path ref] },
                      trigger_words: %w[git checkout switch branch]
 
-          def checkout(path:, ref:, create: false, **)
-            flag = create ? ' -b' : ''
-            Runners::Shell.execute(command: "git checkout#{flag} #{Shellwords.shellescape(ref)}", cwd: path)
-          end
+          class << self
+            def trigger_words
+              %w[git repo repository status diff add commit branch checkout clone fetch push]
+            end
 
-          def shellwords_join(values)
-            values.map { |value| Shellwords.shellescape(value.to_s) }.join(' ')
-          end
+            def init(path:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: 'git init', cwd: path)
+            end
 
-          def push_command(remote:, branch:, set_upstream:)
-            args = ['git push']
-            args << '-u' if set_upstream
-            args << Shellwords.shellescape(remote) if remote
-            args << Shellwords.shellescape(branch) if branch
-            args.join(' ')
+            def add(path:, files: '.', **)
+              cmd = files == '.' ? 'git add -A' : "git add -- #{Shellwords.join(Array(files).map(&:to_s))}"
+              Legion::Extensions::Exec::Runners::Shell.execute(command: cmd, cwd: path)
+            end
+
+            def commit(path:, message:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "git commit -m #{Shellwords.shellescape(message)}", cwd: path)
+            end
+
+            def push(path:, remote: nil, branch: nil, set_upstream: false, **)
+              args = ['git push']
+              args << '-u' if set_upstream
+              args << Shellwords.shellescape(remote) if remote
+              args << Shellwords.shellescape(branch) if branch
+              Legion::Extensions::Exec::Runners::Shell.execute(command: args.join(' '), cwd: path)
+            end
+
+            def status(path:, **)
+              result = Legion::Extensions::Exec::Runners::Shell.execute(command: 'git status --porcelain', cwd: path)
+              return { **result } unless result[:success]
+
+              parsed = Legion::Extensions::Exec::Helpers::ResultParser.parse_git_status(output: result[:stdout] || '')
+              result.merge(parsed: parsed)
+            end
+
+            def diff(path:, staged: false, ref: nil, files: nil, **)
+              args = ['git diff']
+              args << '--cached' if staged
+              args << Shellwords.shellescape(ref) if ref
+              args << '--' if files
+              args << Shellwords.join(Array(files).map(&:to_s)) if files
+              Legion::Extensions::Exec::Runners::Shell.execute(command: args.join(' '), cwd: path)
+            end
+
+            def branch(path:, all: false, **)
+              command = all ? 'git branch --all' : 'git branch'
+              Legion::Extensions::Exec::Runners::Shell.execute(command: command, cwd: path)
+            end
+
+            def log(path:, max_count: 20, oneline: true, **)
+              args = ['git log', "--max-count=#{Integer(max_count)}"]
+              args << '--oneline' if oneline
+              Legion::Extensions::Exec::Runners::Shell.execute(command: args.join(' '), cwd: path)
+            end
+
+            def show(path:, ref: 'HEAD', **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "git show #{Shellwords.shellescape(ref)}", cwd: path)
+            end
+
+            def create_repo(name:, org: 'LegionIO', description: '', public: true, **)
+              visibility = public ? '--public' : '--private'
+              target = Shellwords.shellescape("#{org}/#{name}")
+              Legion::Extensions::Exec::Runners::Shell.execute(
+                command: "gh repo create #{target} #{visibility} --description #{Shellwords.shellescape(description)} --clone",
+                cwd:     Dir.pwd
+              )
+            end
+
+            def clone(url:, path:, depth: nil, branch: nil, **)
+              resolved_depth = depth
+              resolved_depth ||= Legion::Settings.dig(:fleet, :git, :depth) || settings[:git][:depth]
+              args = ['git clone']
+              args << "--depth #{Integer(resolved_depth)}" if resolved_depth
+              args << "--branch #{Shellwords.shellescape(branch)}" if branch
+              args << Shellwords.shellescape(url) << Shellwords.shellescape(path)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: args.join(' '), cwd: Dir.pwd)
+            end
+
+            def fetch(path:, remote: nil, **)
+              cmd = remote ? "git fetch #{Shellwords.shellescape(remote)} --prune" : 'git fetch --all --prune'
+              Legion::Extensions::Exec::Runners::Shell.execute(command: cmd, cwd: path)
+            end
+
+            def checkout(path:, ref:, create: false, **)
+              flag = create ? ' -b' : ''
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "git checkout#{flag} #{Shellwords.shellescape(ref)}", cwd: path)
+            end
           end
         end
       end

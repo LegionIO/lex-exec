@@ -1,13 +1,23 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'rubygems'
+require 'legion/logging/helper'
 require 'legion/settings/helper'
 require 'legion/extensions/exec/settings'
 
-unless defined?(Legion::Extensions::Definitions)
+# Use the selected optional host's public DSL without loading the host runtime.
+# Internal load failures propagate; unrelated load paths are never inspected.
+require 'legion/extensions/definitions' if Gem.loaded_specs.key?('legionio')
+
+unless Legion::Extensions.const_defined?(:Definitions, false)
+  # Retain the already published standalone metadata contract only when the
+  # optional native owner is absent. A later host load reopens the same module.
   module Legion
     module Extensions
       module Definitions
+        include Legion::Logging::Helper
+
         DEFAULTS = {
           remote_invocable: true,
           mcp_exposed:      true,
@@ -31,8 +41,6 @@ unless defined?(Legion::Extensions::Definitions)
           definitions[method_name.to_sym]
         end
 
-        private
-
         def own_definitions
           @own_definitions ||= {}
         end
@@ -41,21 +49,21 @@ unless defined?(Legion::Extensions::Definitions)
   end
 end
 
-require_relative 'exec/version'
-require_relative 'exec/helpers/constants'
-require_relative 'exec/helpers/sandbox'
-require_relative 'exec/helpers/result_parser'
-require_relative 'exec/helpers/audit_log'
-require_relative 'exec/helpers/checkpoint'
-require_relative 'exec/helpers/worktree'
-require_relative 'exec/helpers/repo_materializer'
+require 'legion/extensions/exec/version'
+require 'legion/extensions/exec/helpers/constants'
+require 'legion/extensions/exec/helpers/sandbox'
+require 'legion/extensions/exec/helpers/result_parser'
+require 'legion/extensions/exec/helpers/audit_log'
+require 'legion/extensions/exec/helpers/checkpoint'
+require 'legion/extensions/exec/helpers/worktree'
+require 'legion/extensions/exec/helpers/repo_materializer'
 require 'legion/extensions/exec/helpers/verified_write'
 require 'legion/extensions/exec/helpers/checkout_identity'
-require_relative 'exec/runners/shell'
-require_relative 'exec/runners/git'
-require_relative 'exec/runners/bundler'
-require_relative 'exec/runners/filesystem'
-require_relative 'exec/client'
+require 'legion/extensions/exec/runners/shell'
+require 'legion/extensions/exec/runners/git'
+require 'legion/extensions/exec/runners/bundler'
+require 'legion/extensions/exec/runners/filesystem'
+require 'legion/extensions/exec/client'
 
 module Legion
   module Extensions

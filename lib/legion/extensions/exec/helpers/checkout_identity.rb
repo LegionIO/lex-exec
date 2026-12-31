@@ -90,9 +90,7 @@ module Legion
               failure(reason: :remote_unavailable)
             end
 
-            private
-
-            def read_checkout(workspace_path:, base:)
+            def read_checkout(workspace_path:, base:, **)
               head = commit_value(workspace_path: workspace_path, reference: 'HEAD')
               base_commit = commit_value(workspace_path: workspace_path, reference: base)
               branch = value(workspace_path: workspace_path, arguments: %w[branch --show-current], allow_empty: true)
@@ -103,12 +101,12 @@ module Legion
               { git_dir: git_dir, head: head, base_commit: base_commit, branch: branch, clean: status[:stdout].empty? }
             end
 
-            def ancestry_value(workspace_path:, base:, head:)
+            def ancestry_value(workspace_path:, base:, head:, **)
               result = git(workspace_path: workspace_path, arguments: ['merge-base', '--is-ancestor', base, head])
               result[:exit_code].zero? if clean_result?(result: result, exits: [0, 1]) && result[:stdout].empty?
             end
 
-            def registered_remotes(workspace_path:, remote:)
+            def registered_remotes(workspace_path:, remote:, **)
               listing = git(workspace_path: workspace_path, arguments: ['remote'])
               return failure(reason: :remote_unavailable) unless clean_result?(result: listing)
 
@@ -119,7 +117,7 @@ module Legion
               { success: true, names: remote ? [remote] : names }
             end
 
-            def matching_remotes(workspace_path:, names:, destinations:, sensitive:)
+            def matching_remotes(workspace_path:, names:, destinations:, sensitive:, **)
               matches = []
               names.each do |name|
                 result = git(workspace_path: workspace_path, arguments: ['remote', 'get-url', '--push', '--all', '--', name])
@@ -136,14 +134,14 @@ module Legion
               { success: true, matches: matches }
             end
 
-            def valid_destinations?(destinations:)
+            def valid_destinations?(destinations:, **)
               destinations.is_a?(Array) && destinations.size.between?(1, 16) && destinations.all? do |row|
                 row.is_a?(Hash) && (!row.key?(:success) || row[:success] == true) &&
                   (row.keys - [:success]).sort == %i[host port repository_path ssh_user transport] && valid_repository?(descriptor: row)
               end
             end
 
-            def valid_repository?(descriptor:)
+            def valid_repository?(descriptor:, **)
               host = descriptor[:host]
               path = descriptor[:repository_path]
               %w[https ssh].include?(descriptor[:transport]) && text?(value: host, limit: 253) && host == host.downcase &&
@@ -154,12 +152,12 @@ module Legion
                 valid_user?(descriptor: descriptor)
             end
 
-            def valid_user?(descriptor:)
+            def valid_user?(descriptor:, **)
               user = descriptor[:ssh_user]
               descriptor[:transport] == 'https' ? user.nil? : text?(value: user, limit: 128) && !user.match?(%r{[\s/:@]})
             end
 
-            def repository_matches?(actual:, expected:, sensitive:)
+            def repository_matches?(actual:, expected:, sensitive:, **)
               fields = %i[transport host port ssh_user]
               return false unless actual.values_at(*fields) == expected.values_at(*fields)
 
@@ -170,45 +168,45 @@ module Legion
               end
             end
 
-            def text?(value:, limit:)
+            def text?(value:, limit:, **)
               value.is_a?(String) && value.encoding == Encoding::UTF_8 && value.valid_encoding? && value.bytesize.between?(1, limit) &&
                 !value.match?(/[\x00-\x1f\x7f]/)
             end
 
-            def remote_name?(value:)
+            def remote_name?(value:, **)
               text?(value: value, limit: 256) && !value.match?(/\s/) && !value.start_with?('-')
             end
 
-            def canonical_root?(path:)
+            def canonical_root?(path:, **)
               text?(value: path, limit: 4096) && path.start_with?('/') && path != '/' && File.directory?(path) &&
                 !File.symlink?(path) && File.realpath(path) == path
             end
 
-            def root_identity(path:)
+            def root_identity(path:, **)
               stat = File.stat(path)
               [stat.dev, stat.ino]
             end
 
-            def top_level?(workspace_path:)
+            def top_level?(workspace_path:, **)
               value(workspace_path: workspace_path, arguments: %w[rev-parse --show-toplevel]) == workspace_path
             end
 
-            def same_checkout?(workspace_path:, head:, branch:, identity:)
+            def same_checkout?(workspace_path:, head:, branch:, identity:, **)
               canonical_root?(path: workspace_path) && root_identity(path: workspace_path) == identity && top_level?(workspace_path: workspace_path) &&
                 commit_value(workspace_path: workspace_path, reference: 'HEAD') == head &&
                 value(workspace_path: workspace_path, arguments: %w[branch --show-current], allow_empty: true) == branch
             end
 
-            def commit?(value:)
+            def commit?(value:, **)
               value.is_a?(String) && value.match?(/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/)
             end
 
-            def commit_value(workspace_path:, reference:)
+            def commit_value(workspace_path:, reference:, **)
               result = value(workspace_path: workspace_path, arguments: ['rev-parse', '--verify', '--end-of-options', "#{reference}^{commit}"])
               result if commit?(value: result)
             end
 
-            def value(workspace_path:, arguments:, allow_empty: false)
+            def value(workspace_path:, arguments:, allow_empty: false, **)
               result = git(workspace_path: workspace_path, arguments: arguments)
               return unless clean_result?(result: result)
 
@@ -216,16 +214,16 @@ module Legion
               output if (allow_empty && output.empty?) || text?(value: output, limit: 4096)
             end
 
-            def git(workspace_path:, arguments:)
+            def git(workspace_path:, arguments:, **)
               Legion::Extensions::Exec::Runners::Shell.execute(command: Shellwords.join(['git', *arguments]), cwd: workspace_path)
             end
 
-            def clean_result?(result:, exits: [0])
+            def clean_result?(result:, exits: [0], **)
               result.is_a?(Hash) && result[:exit_code].is_a?(Integer) && result[:success] == result[:exit_code].zero? && exits.include?(result[:exit_code]) &&
                 result[:truncated] == false && result[:stdout].is_a?(String)
             end
 
-            def failure(reason:)
+            def failure(reason:, **)
               { success: false, reason: reason }
             end
           end

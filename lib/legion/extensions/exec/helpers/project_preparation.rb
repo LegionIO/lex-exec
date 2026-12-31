@@ -51,9 +51,7 @@ module Legion
             failure(error: :preparation_unavailable)
           end
 
-          private
-
-          def prepare(gemfile:, lockfile:, gemfile_sha256:, prior_lock_sha256:)
+          def prepare(gemfile:, lockfile:, gemfile_sha256:, prior_lock_sha256:, **)
             checks = {}
             created_lock = prior_lock_sha256.nil?
             if created_lock
@@ -86,7 +84,7 @@ module Legion
               created_lock: created_lock, checks: checks }
           end
 
-          def execute(command:, gemfile:, frozen:, timeout:, lockfile_checksums: nil)
+          def execute(command:, gemfile:, frozen:, timeout:, lockfile_checksums: nil, **)
             Legion::Extensions::Exec::Runners::Shell.execute(
               command: command,
               cwd:     @path,
@@ -95,7 +93,7 @@ module Legion
             )
           end
 
-          def environment(gemfile:, frozen:, lockfile_checksums:)
+          def environment(gemfile:, frozen:, lockfile_checksums:, **)
             inherited = ENV.keys.to_h { |name| [name, nil] }
             inherited.merge(
               'PATH'                         => [File.dirname(RbConfig.ruby), '/usr/bin', '/bin'].join(File::PATH_SEPARATOR),
@@ -125,40 +123,40 @@ module Legion
             milliseconds if milliseconds.positive?
           end
 
-          def regular_file?(path:)
+          def regular_file?(path:, **)
             return false unless File.exist?(path) || File.symlink?(path)
 
             stat = File.lstat(path)
             stat.file? && !stat.symlink?
           end
 
-          def regular_lockfile?(path:)
+          def regular_lockfile?(path:, **)
             return false unless File.exist?(path) || File.symlink?(path)
 
             stat = File.lstat(path)
             stat.file? && !stat.symlink? && stat.nlink == 1
           end
 
-          def lock_sha256(path:)
+          def lock_sha256(path:, **)
             return nil unless File.exist?(path) || File.symlink?(path)
             return :invalid unless regular_lockfile?(path: path)
 
             Digest::SHA256.file(path).hexdigest
           end
 
-          def command_succeeded?(result:)
+          def command_succeeded?(result:, **)
             result.is_a?(Hash) && result[:success] == true && result[:exit_code].is_a?(Integer) && result[:exit_code].zero? &&
               result[:truncated] != true
           end
 
-          def check_result(result:)
+          def check_result(result:, **)
             return { success: false, error: :unavailable } unless result.is_a?(Hash)
 
             { success: result[:success] == true && result[:exit_code].is_a?(Integer) && result[:exit_code].zero? && result[:truncated] != true,
               exit_code: result[:exit_code], truncated: result[:truncated] == true, error: result[:error] }
           end
 
-          def failure(error:, checks: {})
+          def failure(error:, checks: {}, **)
             { success: false, error: error, path: @path, checks: checks }
           end
         end

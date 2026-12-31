@@ -18,14 +18,14 @@ RSpec.describe Legion::Extensions::Exec::Helpers::CheckoutIdentity do
     end
   end
 
-  def fixture_git(arguments:)
+  def fixture_git(arguments:, **)
     result = Legion::Extensions::Exec::Runners::Shell.execute(command: Shellwords.join(['git', *arguments]), cwd: workspace)
     raise 'synthetic Git fixture failed' unless result[:success] == true && result[:exit_code] == 0 && result[:truncated] == false
 
     result[:stdout].strip
   end
 
-  def resolve(remote: nil, destinations: [destination], expected: head)
+  def resolve(remote: nil, destinations: [destination], expected: head, **)
     described_class.push_remote(workspace_path: workspace, expected_head: expected, destinations: destinations, remote: remote)
   end
 

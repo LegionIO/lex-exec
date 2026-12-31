@@ -85,9 +85,7 @@ module Legion
             end
           end
 
-          private
-
-          def valid_source_entries?(limits:, adapter:)
+          def valid_source_entries?(limits:, adapter:, **)
             return false unless @document[:entries].is_a?(Array) && @document[:entries].size.between?(1, limits[:max_files])
             return false unless @document[:entries].all? { |entry| valid_entry?(entry: entry, adapter: adapter) }
 
@@ -102,7 +100,7 @@ module Legion
             @document[:dependencies].sort_by { |dependency| dependency[:name].b }.map { |row| row.slice(:name, :version, :sha256) }
           end
 
-          def valid_entry?(entry:, adapter:)
+          def valid_entry?(entry:, adapter:, **)
             return false unless entry.is_a?(Hash) && entry.keys.sort == ENTRY_KEYS.sort
             return false unless relative_path?(entry[:path]) && text?(entry[:role]) && MODES.include?(entry[:mode])
             return false unless entry[:bytes].is_a?(String) && entry[:byte_length].is_a?(Integer)
@@ -112,13 +110,13 @@ module Legion
               Digest::SHA256.hexdigest(entry[:bytes]) == entry[:sha256]
           end
 
-          def native_package?(entry:)
+          def native_package?(entry:, **)
             entry[:path].match?(/\.(?:so|bundle|dylib|dll|pyd|zip|whl)\z/i) ||
               ["\x7fELF".b, 'MZ'.b, "\xfe\xed\xfa\xce".b, "\xce\xfa\xed\xfe".b,
                "\xfe\xed\xfa\xcf".b, "\xcf\xfa\xed\xfe".b, "\xca\xfe\xba\xbe".b].any? { |magic| entry[:bytes].b.start_with?(magic) }
           end
 
-          def unique_paths?(paths:)
+          def unique_paths?(paths:, **)
             paths.uniq.size == paths.size && paths.map { |path| path.downcase(:fold) }.uniq.size == paths.size
           end
 
@@ -132,7 +130,7 @@ module Legion
             value.is_a?(String) && !value.empty? && value.encoding == Encoding::UTF_8 && value.valid_encoding?
           end
 
-          def valid_callable?(adapter:)
+          def valid_callable?(adapter:, **)
             receiver = @document[:receiver]
             method = @document[:method]
             return false unless text?(receiver) && text?(method) && method.match?(/\A[a-zA-Z][a-zA-Z0-9_]*[!?]?\z/)
@@ -140,7 +138,7 @@ module Legion
             receiver.match?(adapter == 'ruby' ? /\A[A-Z]\w*(?:::[A-Z]\w*)*\z/ : /\A[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)*\z/)
           end
 
-          def valid_dependency?(row:)
+          def valid_dependency?(row:, **)
             return false unless row.is_a?(Hash) && row.keys.sort == %i[name sha256 version]
             return false unless text?(row[:name]) && text?(row[:version]) && self.class.checksum?(value: row[:sha256])
 

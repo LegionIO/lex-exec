@@ -20,6 +20,16 @@ RSpec.describe Legion::Extensions::Exec::Helpers::RepoMaterializer do
   end
 
   describe '.materialize' do
+    it 'rejects an escaping identifier before credentials or repository effects' do
+      provider = ->(_url) { raise 'credential provider invoked for invalid identifier' }
+
+      expect do
+        described_class.materialize(work_item: work_item.merge(task_id: '../outside'), credential_provider: provider)
+      end.to raise_error(ArgumentError, 'workspace identifier must be one normalized relative path component')
+      expect(Legion::Extensions::Exec::Runners::Git).not_to have_received(:clone)
+      expect(Legion::Extensions::Exec::Helpers::Worktree).not_to have_received(:create)
+    end
+
     it 'clones the repo and creates a worktree' do
       described_class.materialize(work_item: work_item)
       expect(Legion::Extensions::Exec::Runners::Git).to have_received(:clone).with(

@@ -19,6 +19,7 @@ module Legion
             include Legion::Settings::Helper
 
             def write(workspace_path:, path:, content:, expected_sha256:, **)
+              log.debug 'operation=verified_write status=started'
               context = { changed: false, created: [] }
               return failure(path: path, error: :invalid_write) unless valid_write?(path: path, content: content, expected: expected_sha256)
               return failure(path: path, error: :invalid_workspace) unless safe_directory?(path: workspace_path)
@@ -40,15 +41,13 @@ module Legion
               remove_empty_parents(created: context[:created]) unless context[:changed]
             end
 
-            private
-
-            def write_context(workspace_path:, path:, content:)
+            def write_context(workspace_path:, path:, content:, **)
               { workspace: workspace_path.dup.freeze, path: path, content: content.dup.freeze,
                 root_identity: directory_identity(path: workspace_path), target: File.join(workspace_path, path),
                 parents: parent_paths(root: workspace_path, path: path) }
             end
 
-            def create_parents(context:)
+            def create_parents(context:, **)
               context[:parents].each do |parent|
                 next if entry?(path: parent)
 
@@ -57,7 +56,7 @@ module Legion
               end
             end
 
-            def stage_write(context:, before:)
+            def stage_write(context:, before:, **)
               create_parents(context: context)
               Tempfile.create('.exec-write-', File.dirname(context[:target]), mode: File::BINARY) do |temporary|
                 temporary.binmode
@@ -83,7 +82,7 @@ module Legion
               end
             end
 
-            def replace_file(context:, before:, temporary:)
+            def replace_file(context:, before:, temporary:, **)
               if before[:exists]
                 File.rename(temporary.path, context[:target])
                 context[:changed] = true
@@ -94,21 +93,21 @@ module Legion
               end
             end
 
-            def safe_parents?(parents:, allow_missing: false)
+            def safe_parents?(parents:, allow_missing: false, **)
               parents.all? { |parent| (allow_missing && !entry?(path: parent)) || safe_directory?(path: parent) }
             end
 
-            def workspace_unchanged?(context:)
+            def workspace_unchanged?(context:, **)
               safe_directory?(path: context[:workspace]) && directory_identity(path: context[:workspace]) == context[:root_identity] &&
                 safe_parents?(parents: context[:parents])
             end
 
-            def matches_output?(context:, before:, after:)
+            def matches_output?(context:, before:, after:, **)
               after[:sha256] == Digest::SHA256.hexdigest(context[:content]) && after[:byte_length] == context[:content].bytesize &&
                 after[:mode] == before.fetch(:mode, 0o644) && (!before[:exists] || after[:gid] == before[:gid])
             end
 
-            def valid_write?(path:, content:, expected:)
+            def valid_write?(path:, content:, expected:, **)
               return false unless path.is_a?(String) && content.is_a?(String) &&
                                   (expected.nil? || Legion::Extensions::Exec::Helpers::SourceManifest.checksum?(value: expected))
 
@@ -125,7 +124,7 @@ module Legion
               manifest.valid_project?(limits: limits) && path.split('/').none? { |part| METADATA_DIRECTORIES.include?(part.downcase(:fold)) }
             end
 
-            def safe_directory?(path:)
+            def safe_directory?(path:, **)
               return false unless path.is_a?(String) && path.encoding == Encoding::UTF_8 && path.valid_encoding? &&
                                   path.start_with?('/') && path != '/' && !path.include?("\0")
               return false unless File.directory?(path) && !File.symlink?(path) && File.realpath(path) == path
@@ -133,21 +132,21 @@ module Legion
               File.stat(path).owned?
             end
 
-            def directory_identity(path:)
+            def directory_identity(path:, **)
               stat = File.lstat(path)
               [stat.dev, stat.ino]
             end
 
-            def parent_paths(root:, path:)
+            def parent_paths(root:, path:, **)
               parts = path.split('/')[0...-1]
               parts.each_index.map { |index| File.join(root, *parts[0..index]) }
             end
 
-            def entry?(path:)
+            def entry?(path:, **)
               File.exist?(path) || File.symlink?(path)
             end
 
-            def target_state(path:)
+            def target_state(path:, **)
               return { exists: false } unless entry?(path: path)
 
               stat = File.lstat(path)
@@ -166,19 +165,21 @@ module Legion
               end
             end
 
-            def stat_identity(stat:)
+            def stat_identity(stat:, **)
               [stat.dev, stat.ino, stat.mode, stat.uid, stat.gid, stat.nlink, stat.size, stat.mtime, stat.ctime]
             end
 
-            def receipt(path:, state:, changed:)
+            def receipt(path:, state:, changed:, **)
+              log.debug "operation=verified_write status=verified changed=#{changed} byte_length=#{state[:byte_length]}"
               { success: true, path: path, byte_length: state[:byte_length], sha256: state[:sha256], changed: changed }
             end
 
-            def failure(path:, error:, changed: false)
+            def failure(path:, error:, changed: false, **)
+              log.warn "operation=verified_write status=refused reason=#{error} changed=#{changed}"
               { success: false, path: path, error: error, changed: changed }
             end
 
-            def remove_empty_parents(created:)
+            def remove_empty_parents(created:, **)
               created.reverse_each do |path, identity|
                 next unless safe_directory?(path: path) && directory_identity(path: path) == identity && Dir.empty?(path)
 

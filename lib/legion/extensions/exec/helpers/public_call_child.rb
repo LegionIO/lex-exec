@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# This separate --disable-gems process keeps its published JSON wire boundary.
+# Legacy isolation grants no additional gem/project reads for codec loading.
+# Manifest payloads below use the already declared Legion JSON runtime.
 require 'json'
 if $PROGRAM_NAME == __FILE__
   $stdin.binmode

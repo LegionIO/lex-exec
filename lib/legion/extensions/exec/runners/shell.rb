@@ -2,13 +2,20 @@
 
 require 'open3'
 require 'timeout'
+require 'legion/logging/helper'
+require 'legion/settings/helper'
 
 module Legion
   module Extensions
     module Exec
       module Runners
         module Shell
+          include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
+                                                      Legion::Extensions::Helpers.const_defined?(:Lex, false)
+          include Legion::Logging::Helper
+          include Legion::Settings::Helper
           extend Legion::Extensions::Definitions
+
           extend self
 
           def self.trigger_words
@@ -27,25 +34,33 @@ module Legion
                                       required:   ['command'] },
                      trigger_words: %w[shell command execute run terminal]
 
-          def execute(command:, cwd: Dir.pwd, timeout: Helpers::Constants::DEFAULT_TIMEOUT, env: {}, **)
-            check = default_sandbox.allowed?(command)
-            return { success: false, error: :blocked, reason: check[:reason] } unless check[:allowed]
+          def execute(command:, cwd: Dir.pwd, timeout: Legion::Extensions::Exec::Helpers::Constants::DEFAULT_TIMEOUT, env: {}, **)
+            label = Legion::Extensions::Exec::Helpers::AuditLog.command_label(command: command)
+            log.debug "operation=execute_start executable=#{label} timeout_ms=#{timeout}"
+            sandbox = Legion::Extensions::Exec::Helpers::Sandbox.new
+            check = sandbox.check(command: command)
+            unless check[:allowed]
+              log.warn "operation=execute_refused executable=#{label}"
+              return { success: false, error: :blocked, reason: check[:reason] }
+            end
 
             # Rewrite bare `python3` / `python` / `pip3` / `pip` invocations to use
             # the Legion-managed venv interpreter so scripts always run inside the
             # correct environment with pre-installed packages (python-pptx, etc.).
-            command = rewrite_python_command(command)
+            command = sandbox.rewrite_python_command(command: command)
 
             start_time = ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
-            timeout_secs = [timeout, Helpers::Constants::MAX_TIMEOUT].min / 1000.0
+            timeout_secs = [timeout, Legion::Extensions::Exec::Helpers::Constants::MAX_TIMEOUT].min / 1000.0
 
             begin
               stdout, stderr, status = Timeout.timeout(timeout_secs) do
                 Open3.capture3(env, command, chdir: cwd)
               end
-            rescue Timeout::Error => _e
+            rescue Timeout::Error => e
+              handle_exception(e, level: :warn, operation: :execute_shell_timeout, executable: label)
               return { success: false, error: :timeout, timeout_ms: timeout }
             rescue ArgumentError => e
+              handle_exception(e, level: :warn, operation: :execute_shell_arguments, executable: label)
               return { success: false, error: e.message }
             end
 
@@ -53,17 +68,21 @@ module Legion
             exit_code   = status.exitstatus
             truncated   = false
 
-            if stdout.bytesize > Helpers::Constants::MAX_OUTPUT_BYTES
-              stdout    = stdout.byteslice(0, Helpers::Constants::MAX_OUTPUT_BYTES)
+            if stdout.bytesize > Legion::Extensions::Exec::Helpers::Constants::MAX_OUTPUT_BYTES
+              stdout    = stdout.byteslice(0, Legion::Extensions::Exec::Helpers::Constants::MAX_OUTPUT_BYTES)
               truncated = true
             end
 
-            stderr = stderr.byteslice(0, Helpers::Constants::MAX_OUTPUT_BYTES) if stderr.bytesize > Helpers::Constants::MAX_OUTPUT_BYTES
+            if stderr.bytesize > Legion::Extensions::Exec::Helpers::Constants::MAX_OUTPUT_BYTES
+              stderr = stderr.byteslice(0, Legion::Extensions::Exec::Helpers::Constants::MAX_OUTPUT_BYTES)
+            end
 
-            audit_log.record(command: command, cwd: cwd, exit_code: exit_code,
-                             duration_ms: duration_ms, truncated: truncated)
+            Legion::Extensions::Exec::Helpers::AuditLog.default.record(command: command, cwd: cwd, exit_code: exit_code,
+                                                                       duration_ms: duration_ms, truncated: truncated)
 
-            Legion::Logging.debug("[lex-exec] exit=#{exit_code} duration=#{duration_ms}ms cmd=#{command}") # rubocop:disable Legion/HelperMigration/DirectLogging
+            log.debug "operation=execute_complete executable=#{label} exit_code=#{exit_code} duration_ms=#{duration_ms} " \
+                      "stdout_bytes=#{stdout.bytesize} stderr_bytes=#{stderr.bytesize} truncated=#{truncated}"
+            log.warn "operation=execute_unsuccessful executable=#{label} exit_code=#{exit_code}" unless status.success?
 
             {
               success:     status.success? == true && exit_code.is_a?(Integer) && exit_code.zero?,
@@ -85,31 +104,8 @@ module Legion
                      trigger_words: %w[audit history shell executions]
 
           def audit(limit: 50, **)
-            { success: true, entries: audit_log.entries(limit: limit), stats: audit_log.stats }
-          end
-
-          private
-
-          # Replace bare `python3`, `python`, `pip3`, `pip` at the start of a command
-          # with the absolute venv paths — but only when the venv actually exists.
-          # Full absolute paths that already point into the venv are left unchanged.
-          def rewrite_python_command(command)
-            return command unless Helpers::Constants.venv_exists? # rubocop:disable Legion/Extension/RunnerReturnHash
-
-            python = Helpers::Constants.venv_python
-            pip    = Helpers::Constants.venv_pip
-
-            command
-              .sub(/\Apython3(\s|\z)/, "#{python}\\1")
-              .sub(/\Apip3(\s|\z)/,    "#{pip}\\1")
-          end
-
-          def default_sandbox
-            @default_sandbox ||= Helpers::Sandbox.new
-          end
-
-          def audit_log
-            @audit_log ||= Helpers::AuditLog.new
+            audit = Legion::Extensions::Exec::Helpers::AuditLog.default
+            { success: true, entries: audit.entries(limit: limit), stats: audit.stats }
           end
         end
       end

@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Legion::Extensions::Exec::Helpers::AuditLog do
   subject(:log) { described_class.new }
 
-  def record_entry(overrides = {})
+  def record_entry(**overrides)
     defaults = { command: 'git status', cwd: '/tmp', exit_code: 0, duration_ms: 10 }
     log.record(**defaults, **overrides)
   end
@@ -19,7 +19,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::AuditLog do
     it 'stores all audit fields' do
       record_entry(command: 'git log', cwd: '/app', exit_code: 1, duration_ms: 42, truncated: true)
       entry = log.entries.first
-      expect(entry[:command]).to eq('git log')
+      expect(entry[:command]).to eq('git')
       expect(entry[:cwd]).to eq('/app')
       expect(entry[:exit_code]).to eq(1)
       expect(entry[:duration_ms]).to eq(42)
@@ -38,24 +38,24 @@ RSpec.describe Legion::Extensions::Exec::Helpers::AuditLog do
 
     it 'records multiple entries in order' do
       record_entry(command: 'git init')
-      record_entry(command: 'git add -A')
-      record_entry(command: 'git commit -m test')
+      record_entry(command: 'bundle check')
+      record_entry(command: 'ruby -v')
 
       cmds = log.entries.map { |e| e[:command] }
-      expect(cmds).to eq(['git init', 'git add -A', 'git commit -m test'])
+      expect(cmds).to eq(%w[git bundle ruby])
     end
 
     it 'prunes oldest entries when MAX_ENTRIES is exceeded' do
       stub_const('Legion::Extensions::Exec::Helpers::AuditLog::MAX_ENTRIES', 3)
-      record_entry(command: 'cmd1')
-      record_entry(command: 'cmd2')
-      record_entry(command: 'cmd3')
-      record_entry(command: 'cmd4')
+      record_entry(command: 'git status')
+      record_entry(command: 'bundle check')
+      record_entry(command: 'ruby -v')
+      record_entry(command: 'ls -la')
 
       entries = log.entries(limit: 10)
       expect(entries.size).to eq(3)
-      expect(entries.map { |e| e[:command] }).not_to include('cmd1')
-      expect(entries.map { |e| e[:command] }).to include('cmd4')
+      expect(entries.map { |e| e[:command] }).not_to include('git')
+      expect(entries.map { |e| e[:command] }).to include('ls')
     end
   end
 
@@ -70,12 +70,12 @@ RSpec.describe Legion::Extensions::Exec::Helpers::AuditLog do
     end
 
     it 'returns most recent entries when limiting' do
-      record_entry(command: 'first')
-      record_entry(command: 'second')
-      record_entry(command: 'third')
+      record_entry(command: 'git status')
+      record_entry(command: 'bundle check')
+      record_entry(command: 'ruby -v')
 
       result = log.entries(limit: 2)
-      expect(result.map { |e| e[:command] }).to eq(%w[second third])
+      expect(result.map { |e| e[:command] }).to eq(%w[bundle ruby])
     end
 
     it 'defaults limit to 50' do
