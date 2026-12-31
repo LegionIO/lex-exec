@@ -1,19 +1,17 @@
 # frozen_string_literal: true
 
 require 'shellwords'
+require 'legion/logging/helper'
 
 module Legion
   module Extensions
     module Exec
       module Runners
-        module Filesystem # rubocop:disable Legion/Extension/RunnerIncludeHelpers
+        module Filesystem
+          include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
+                                                      Legion::Extensions::Helpers.const_defined?(:Lex, false)
+          extend Legion::Logging::Helper
           extend Legion::Extensions::Definitions
-
-          module_function
-
-          def self.trigger_words
-            %w[file files filesystem directory directories mkdir touch cat head tail wc cp mv rm]
-          end
 
           definition :pwd,
                      desc:          'Print the current working directory',
@@ -23,10 +21,6 @@ module Legion
                      idempotent:    true,
                      inputs:        { properties: { path: { type: 'string' } } },
                      trigger_words: %w[pwd directory cwd]
-
-          def pwd(path: Dir.pwd, **)
-            Runners::Shell.execute(command: 'pwd', cwd: path)
-          end
 
           definition :mkdir,
                      desc:          'Create a directory',
@@ -38,11 +32,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[mkdir create directory folder]
 
-          def mkdir(path:, parents: true, **)
-            flag = parents ? ' -p' : ''
-            Runners::Shell.execute(command: "mkdir#{flag} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
-
           definition :touch,
                      desc:          'Create or update a file timestamp',
                      mcp_prefix:    'exec.filesystem.touch',
@@ -50,10 +39,6 @@ module Legion
                      mcp_tier:      :standard,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[touch create file]
-
-          def touch(path:, **)
-            Runners::Shell.execute(command: "touch #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
 
           definition :cat,
                      desc:          'Read a file with cat',
@@ -63,10 +48,6 @@ module Legion
                      idempotent:    true,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[cat read file]
-
-          def cat(path:, **)
-            Runners::Shell.execute(command: "cat #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
 
           definition :head,
                      desc:          'Read the first lines of a file',
@@ -79,10 +60,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[head first lines file]
 
-          def head(path:, lines: 20, **)
-            Runners::Shell.execute(command: "head -n #{Integer(lines)} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
-
           definition :tail,
                      desc:          'Read the last lines of a file',
                      mcp_prefix:    'exec.filesystem.tail',
@@ -94,10 +71,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[tail last lines file]
 
-          def tail(path:, lines: 20, **)
-            Runners::Shell.execute(command: "tail -n #{Integer(lines)} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
-
           definition :wc,
                      desc:          'Count lines, words, and bytes in a file',
                      mcp_prefix:    'exec.filesystem.wc',
@@ -106,10 +79,6 @@ module Legion
                      idempotent:    true,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[wc count lines words bytes]
-
-          def wc(path:, **)
-            Runners::Shell.execute(command: "wc #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
-          end
 
           definition :cp,
                      desc:          'Copy files or directories',
@@ -122,14 +91,6 @@ module Legion
                                       required:   %w[source destination] },
                      trigger_words: %w[copy cp file directory]
 
-          def cp(source:, destination:, recursive: false, **)
-            flag = recursive ? ' -R' : ''
-            Runners::Shell.execute(
-              command: "cp#{flag} #{Shellwords.shellescape(source)} #{Shellwords.shellescape(destination)}",
-              cwd:     Dir.pwd
-            )
-          end
-
           definition :mv,
                      desc:          'Move or rename files or directories',
                      mcp_prefix:    'exec.filesystem.mv',
@@ -139,13 +100,6 @@ module Legion
                                                     destination: { type: 'string' } },
                                       required:   %w[source destination] },
                      trigger_words: %w[move mv rename file directory]
-
-          def mv(source:, destination:, **)
-            Runners::Shell.execute(
-              command: "mv #{Shellwords.shellescape(source)} #{Shellwords.shellescape(destination)}",
-              cwd:     Dir.pwd
-            )
-          end
 
           definition :rm,
                      desc:          'Remove a file or directory through the sandbox blocklist',
@@ -158,12 +112,62 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[remove delete rm file directory]
 
-          def rm(path:, recursive: false, force: false, **)
-            flags = []
-            flags << 'r' if recursive
-            flags << 'f' if force
-            flag = flags.empty? ? '' : " -#{flags.join}"
-            Runners::Shell.execute(command: "rm#{flag} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+          class << self
+            def trigger_words
+              %w[file files filesystem directory directories mkdir touch cat head tail wc cp mv rm]
+            end
+
+            def pwd(path: Dir.pwd, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: 'pwd', cwd: path)
+            end
+
+            def mkdir(path:, parents: true, **)
+              flag = parents ? ' -p' : ''
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "mkdir#{flag} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def touch(path:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "touch #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def cat(path:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "cat #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def head(path:, lines: 20, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "head -n #{Integer(lines)} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def tail(path:, lines: 20, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "tail -n #{Integer(lines)} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def wc(path:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "wc #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
+
+            def cp(source:, destination:, recursive: false, **)
+              flag = recursive ? ' -R' : ''
+              Legion::Extensions::Exec::Runners::Shell.execute(
+                command: "cp#{flag} #{Shellwords.shellescape(source)} #{Shellwords.shellescape(destination)}",
+                cwd:     Dir.pwd
+              )
+            end
+
+            def mv(source:, destination:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(
+                command: "mv #{Shellwords.shellescape(source)} #{Shellwords.shellescape(destination)}",
+                cwd:     Dir.pwd
+              )
+            end
+
+            def rm(path:, recursive: false, force: false, **)
+              flags = []
+              flags << 'r' if recursive
+              flags << 'f' if force
+              flag = flags.empty? ? '' : " -#{flags.join}"
+              Legion::Extensions::Exec::Runners::Shell.execute(command: "rm#{flag} #{Shellwords.shellescape(path)}", cwd: Dir.pwd)
+            end
           end
         end
       end

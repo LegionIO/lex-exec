@@ -14,7 +14,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
   let(:input) { Legion::JSON.dump({ value: " λ\n " }) }
   let(:manifest) { source_manifest(files: files, entry: 'lib/fixture.rb', receiver: 'ManifestFixture::Nested') }
 
-  def source_manifest(files:, entry:, receiver:)
+  def source_manifest(files:, entry:, receiver:, **)
     entries = files.map do |path, bytes|
       { path: path, role: 'source', mode: 0o644, byte_length: bytes.bytesize,
         sha256: Digest::SHA256.hexdigest(bytes), bytes: bytes }
@@ -25,7 +25,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::PublicCall do
     document
   end
 
-  def invoke(document: manifest, bytes: input, selected_runtime: runtime, cancellation: nil)
+  def invoke(document: manifest, bytes: input, selected_runtime: runtime, cancellation: nil, **)
     helper.call_manifest(manifest: document, runtime: selected_runtime, public_input: bytes,
                          input_digest: Digest::SHA256.hexdigest(bytes), cancellation: cancellation)
   end

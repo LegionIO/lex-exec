@@ -26,6 +26,14 @@ RSpec.describe Legion::Extensions::Exec::Helpers::Worktree do
   end
 
   describe '.create' do
+    it 'preserves positional identifiers but rejects traversal before any workspace operation' do
+      allow(described_class).to receive(:worktree_path).and_call_original
+      expect(described_class.path_component(value: 123)).to eq('123')
+      ['../outside', '/outside', 'nested/id', '.', '..', "bad\0id"].each do |identifier|
+        expect { described_class.worktree_path(identifier) }.to raise_error(ArgumentError)
+      end
+    end
+
     it 'creates a git worktree' do
       Dir.chdir(tmpdir) do
         result = described_class.create(task_id: 'task-1')

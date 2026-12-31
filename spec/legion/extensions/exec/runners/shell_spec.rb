@@ -6,7 +6,7 @@ RSpec.describe Legion::Extensions::Exec::Runners::Shell do
   subject(:runner) { described_class }
 
   def make_status(exit_code)
-    instance_double(Process::Status, exitstatus: exit_code)
+    instance_double(Process::Status, exitstatus: exit_code, success?: exit_code == 0)
   end
 
   describe '.execute' do
@@ -25,6 +25,16 @@ RSpec.describe Legion::Extensions::Exec::Runners::Shell do
         expect(result[:success]).to be false
         expect(result[:exit_code]).to eq(1)
         expect(result[:stderr]).to eq("error\n")
+      end
+
+      it 'preserves an unknown non-exit status without crediting command or audit success' do
+        allow(Open3).to receive(:capture3).and_return(['', '', instance_double(Process::Status, exitstatus: nil, success?: nil)])
+        Legion::Extensions::Exec::Helpers::AuditLog.default.clear!
+
+        result = runner.execute(command: 'git status', cwd: '/tmp')
+
+        expect(result).to include(success: false, exit_code: nil)
+        expect(runner.audit[:stats]).to include(total: 1, success: 0, failure: 1)
       end
 
       it 'returns duration_ms as an integer' do
@@ -162,6 +172,26 @@ RSpec.describe Legion::Extensions::Exec::Runners::Shell do
   end
 
   describe '.audit' do
+    it 'keeps synthetic credentials out of native logs and audit while executing unchanged input' do
+      messages = []
+      logger = instance_double(Legion::Logging::TaggedLogger)
+      allow(logger).to receive(:debug) { |message| messages << message }
+      allow(logger).to receive(:warn) { |message| messages << message }
+      allow(runner).to receive(:log).and_return(logger)
+      allow(Open3).to receive(:capture3).and_call_original
+      Legion::Extensions::Exec::Helpers::AuditLog.default.clear!
+      command = "ruby -e 'exit 0' -- https://synthetic-user:synthetic-password@example.invalid/repository.git"
+
+      result = runner.execute(command: command, cwd: Dir.pwd)
+
+      expect(result).to include(success: true, exit_code: 0)
+      expect(Open3).to have_received(:capture3).with({}, command, chdir: Dir.pwd)
+      entry = runner.audit[:entries].last
+      expect(entry[:command]).to eq('ruby')
+      expect([*messages, entry.to_s].join).not_to include('synthetic-user', 'synthetic-password', 'example.invalid')
+      expect(messages.join).to include('execute_start', 'execute_complete', 'duration_ms=')
+    end
+
     it 'returns success: true' do
       result = runner.audit
       expect(result[:success]).to be true

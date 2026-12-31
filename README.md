@@ -1,6 +1,11 @@
 # lex-exec
 
-Sandboxed shell execution extension for LegionIO. Runs shell commands, git operations, and bundler workflows with allowlist enforcement and an in-memory audit log. Used by agentic swarm pipelines (e.g., `lex-swarm-github`) to validate and publish generated extensions.
+Exec owns local command/process execution and provider-neutral local Git state.
+The ordinary shell runner enforces an allowlist and blocked patterns; it is not
+an OS sandbox. Untrusted candidate execution uses the separate native isolated
+process boundary described below.
+
+Local shell, Git and bundler execution for LegionIO with allowlist enforcement and an in-memory audit log. Workflows can use it independently of agentic extensions; isolated candidate execution is a distinct operation.
 
 ## Installation
 
@@ -146,7 +151,111 @@ report fails the check. The two checks share
 `extensions.exec.verification.timeout_seconds` (300 seconds).
 `extensions.exec.verification.report_bytes` defaults to 16,777,216 per file.
 
+### Verified local file writes
+
+An authorized in-process caller can write one file in an explicitly selected,
+already owned workspace:
+
+```ruby
+result = Legion::Extensions::Exec::Helpers::VerifiedWrite.write(
+  workspace_path: '/canonical/owned/project', path: 'lib/example.rb',
+  content: "# exact replacement bytes\n", expected_sha256: prior_file_sha256
+)
+```
+
+The root must already exist, be canonical and belong to the executing user.
+The caller establishes project approval, permitted edits and exclusive custody
+of the workspace. Paths use the existing source-manifest rules; repository
+metadata, symlinks, hardlinks and nonregular targets are refused. Each input and
+existing target is bounded by `isolation.source_bytes` (at most 65,536 bytes).
+The helper creates missing parent directories and preserves an existing file's
+permission bits and group. New files use 0644. Unrelated files are untouched.
+
+`expected_sha256` is the frozen prior file digest, or `nil` for expected absence.
+Different current bytes return `conflict`; an exact desired-byte replay returns
+unchanged success. Successful results contain `success`, the exact relative
+`path`, actual `byte_length`, `sha256` and `changed`. Every caller must check the
+result. A failed post-write check reports `changed: true` without claiming a
+verified digest. Recovery must reconcile that state before continuing.
+
+Staging and final readback check exact bytes and permission bits. Detected path
+or prior-state changes refuse replacement. The operation replaces a regular
+file inode and does not copy extended attributes or ACLs; callers must retain
+those requirements at their project owner. It is not a hostile concurrent-mutation sandbox, an atomic multi-file
+transaction, a crash-durable receipt, project approval or execution evidence.
+It executes no supplied content and adds no task, runner, CLI, MCP, HTTP or
+remote write surface. Trusted project checks and isolated candidate execution
+retain their separate boundaries.
+
+### Local checkout and push-destination observations
+
+`Legion::Extensions::Exec::Helpers::CheckoutIdentity.capture(workspace_path:,
+base: 'HEAD', expected_head: nil)` observes an explicitly selected canonical
+top-level checkout. Existing caller authorization and native Git ownership
+protections govern shared readable checkouts; this read operation adds no owner
+or execution-origin gate. It returns `success`, `workspace_path`, canonical `git_dir`,
+full `head` and `base_commit`, requested `base`, actual `branch`, `clean` and
+`base_ancestor`. Clean means raw porcelain output was exactly empty. An empty
+branch string records a detached checkout. Native ancestry exit 0 means true;
+exit 1 means false. An incomplete native result is unavailable. Optional
+`expected_head` must equal the actual immutable commit. Nested roots and detected
+root/head/branch changes refuse the observation. These are local facts, not
+source approval, a complete concurrent snapshot or proof of a remote repository.
+
+`CheckoutIdentity.repository_identity(url:, path_case_sensitive: true)` parses supported HTTPS and explicit
+user SSH/scp locations into `success`, `transport`, `host`, effective `port`,
+`repository_path` and `ssh_user`. HTTPS userinfo is accepted as opaque existing
+configuration and excluded from every result. Raw URLs and authentication data
+are never returned. Unknown schemes, ambiguous/encoded paths and invalid ports
+are unsupported; no network operation resolves them.
+
+```ruby
+expected = Legion::Extensions::Exec::Helpers::CheckoutIdentity.repository_identity(
+  url: 'https://example.invalid/team/project.git'
+)
+destination = Legion::Extensions::Exec::Helpers::CheckoutIdentity.push_remote(
+  workspace_path: '/canonical/owned/project', expected_head: immutable_commit,
+  destinations: [expected], remote: 'delivery'
+)
+```
+
+The caller independently establishes every expected destination and checks each
+parser result. `push_remote` requires an immutable `expected_head` and compares
+all push URLs for the selected registered name against those exact transport,
+authority/port, path and SSH-user identities. Default path comparison is case
+sensitive; a caller may explicitly request `path_case_sensitive: false` for a
+repository service with that contract. The parser uses the same explicit case
+policy, folding before removing exactly one `.git` suffix; doubled suffixes
+retain a distinct repository identity. With no selected name, exactly one
+matching registered remote is required. Success contains only `success: true`
+and that actual `remote` name. Missing, mismatched, ambiguous and unavailable
+results have distinct `reason` values. No default remote or URL is invented.
+Local reads never fetch, clone, switch branches, push, publish or grant approval.
+The helper introduces no runner, task, CLI, HTTP or MCP operation.
+
+Shell results retain `exit_code: nil` when a child did not exit normally;
+success requires native successful status and explicit exit 0. Audit readers
+count missing exit codes as unsuccessful observations.
+
 ### Git runner
+
+Git is a local repository protocol here: working trees, refs, commits, ancestry
+and registered push URLs. `CheckoutIdentity` performs local Git reads and accepts
+independently supplied transport/host/port/path identities; it has no GitHub API,
+organization or provider selector. Its native regressions use a non-GitHub
+`example.invalid` remote, SSH and explicit ports. Applications retain repository
+intent and publication decisions; the same generic contract serves Developer,
+Validator and Factory without a dependency on a GitHub integration.
+
+The pre-existing `create_repo(name:, org: 'LegionIO', public: true, ...)` is a
+separate legacy GitHub CLI contract: it creates in the selected organization,
+honors visibility and clones locally. It predates this PR and is retained for
+released clients. The current native `lex-github` repository creator handles
+authenticated-user repository creation and does not provide equivalent
+organization-plus-clone behavior. No API substitution, cross-LEX forwarding or
+silent removal is made here. A real migration requires the receiving owner and
+an explicitly compatible caller release; local Git work does not move behind
+an HTTP API.
 
 ```ruby
 # Initialize a new repo
@@ -258,6 +367,38 @@ lex-exec (Git.commit + Git.push)    # commits and pushes validated extension
 
 ## Development
 
+The test-only dependency on published `legionio 1.9.52` exercises the actual
+native Definitions owner through its public require without starting the Host.
+Standalone subprocess cases also run without selecting Host and then load that
+same real owner after Exec, verifying retained metadata. Exec adds no Host
+runtime dependency or copied test DSL. Its published standalone metadata
+compatibility remains when the optional owner is genuinely absent; selected
+native-owner load failures propagate.
+
+All repository helpers are public computations at their non-runner owner.
+Git, Filesystem and Bundler keep public singleton operations, preserving their
+existing instance-route absence. Shell still exposes only execute/audit, and
+its former implementation helpers live in Sandbox/AuditLog. Fleet/MCP flags and
+the explicit local-only project metadata retain their existing values. Native
+Host dispatch is responsible for enforcing transport eligibility; definition
+metadata alone is not an AMQP authorization boundary.
+
+Command diagnostics and audit entries retain safe executable labels, status,
+duration and byte counts rather than raw command arguments or authentication
+data. Actual command, environment and authentication behavior are unchanged.
+Python virtualenv and materialization defaults live in Exec settings. Existing
+optional fleet/worktree configuration and positional helper calls remain
+supported at the producer; the old dynamic constant names resolve current
+settings without caching settings-derived constants.
+Those legacy reads remain compatible; Ruby constant enumeration no longer
+advertises environment-dependent values as immutable constants. Native
+worktree/materializer identifiers must be a single normalized relative path
+component; ordinary integer IDs and positional task-ID calls are retained.
+Legacy textual summaries remain approximate diagnostics, and missing/zero/all
+pending test evidence, missing lint coverage and nonempty Git status cannot
+claim passing/clean results. Artifact-bound verification continues to use the
+separate complete native report contract.
+
 ```bash
 bundle install
 bundle exec rspec
@@ -265,6 +406,15 @@ bundle exec rubocop
 ```
 
 ### Native candidate isolation checks
+
+The separate legacy `--disable-gems` child keeps the minimal stdlib JSON wire
+codec at its external-process boundary. Loading additional framework packages
+there would require new readable dependency paths on some supported runtimes.
+This standards pass does not expand that read grant, inherit user/project
+paths, replace the protocol or introduce another serializer. Legion-side
+runtime code uses `Legion::JSON`; manifest processing uses its already declared
+native JSON runtime. The existing RubyGems capability check in the supervisor
+and all confinement regressions are preserved.
 
 `Helpers::PublicCall` requires the macOS seatbelt runtime at `/usr/bin/sandbox-exec`. An unsupported host returns `isolation_unavailable` before launching candidate code. The complete suite runs on Linux and macOS. Native boundary examples run on macOS, and the macOS CI job requires the runtime to be present for both supported Ruby versions.
 

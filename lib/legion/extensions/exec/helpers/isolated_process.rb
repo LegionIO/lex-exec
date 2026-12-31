@@ -73,8 +73,9 @@ module Legion
                      protected_paths: [], source_dir: nil, runtime: nil, cancellation: nil, **)
             return { success: false, reason: :isolation_unavailable } unless self.class.available? && self.class.sandbox_available?
 
-            boundary = prepare_boundary(dir: dir, entry: entry, input: input, load_paths: load_paths, timeout: timeout,
-                                        output_bytes: output_bytes, protected_paths: protected_paths, source_dir: source_dir)
+            boundary = prepare_boundary(dir: dir, entry: entry, input: input, load_paths: load_paths,
+                                        limits: { timeout: timeout, output_bytes: output_bytes },
+                                        protected_paths: protected_paths, source_dir: source_dir)
             return { success: false, reason: :invalid_boundary } unless boundary
             return { success: false, reason: :runtime_unavailable } if (source_dir || runtime) && !valid_runtime?(runtime: runtime)
             return { success: false, reason: :cancelled } if cancellation&.call
@@ -85,16 +86,14 @@ module Legion
                     timeout: timeout, output_bytes: output_bytes, cancellation: cancellation)
           end
 
-          private
-
-          def prepare_boundary(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, protected_paths:, source_dir:)
+          def prepare_boundary(dir:, entry:, input:, load_paths:, limits:, protected_paths:, source_dir:, **)
             scratch = canonical_path(dir)
             entry = canonical_path(entry)
             libraries = canonical_paths(load_paths)
             denied = canonical_paths(protected_paths) if protected_paths.is_a?(Array) && protected_paths.size <= PROTECTED_PATHS_MAX
+            limits = limits.merge(input_limit: source_dir ? 8_388_608 : 1_048_576)
             return unless valid_boundary?(dir: scratch, entry: entry, input: input, load_paths: libraries,
-                                          timeout: timeout, output_bytes: output_bytes, protected_paths: denied,
-                                          input_limit: source_dir ? 8_388_608 : 1_048_576)
+                                          protected_paths: denied, limits: limits)
 
             if source_dir
               source_dir = canonical_path(source_dir)
@@ -103,7 +102,7 @@ module Legion
             { scratch: scratch, entry: entry, libraries: libraries, denied: denied, source_dir: source_dir }
           end
 
-          def execute(boundary:, profile:, runtime:, input:, timeout:, output_bytes:, cancellation:)
+          def execute(boundary:, profile:, runtime:, input:, timeout:, output_bytes:, cancellation:, **)
             started_at = monotonic
             deadline = started_at + timeout
             stdin, stdout, stderr, pid = spawn_child(dir: boundary[:scratch], entry: boundary[:entry], load_paths: boundary[:libraries],
@@ -134,7 +133,7 @@ module Legion
             [stdin, stdout, stderr].compact.each { |io| io.close unless io.closed? }
           end
 
-          def cleanup_process(pid:, status:, execution:)
+          def cleanup_process(pid:, status:, execution:, **)
             return unless pid && !status
 
             stopped = stop(pid: pid)
@@ -146,7 +145,7 @@ module Legion
             handle_exception(e, level: :warn, operation: :isolated_process_cleanup)
           end
 
-          def execution_record(pid:, runtime:, profile:, timeout:, output_bytes:)
+          def execution_record(pid:, runtime:, profile:, timeout:, output_bytes:, **)
             { start_id: SecureRandom.uuid, pid: pid, uid: ::Process.euid,
               runtime: runtime, boundary: :seatbelt, profile_sha256: Digest::SHA256.hexdigest(profile),
               started: true, terminal: false, exit_code: nil, signal: nil, elapsed_seconds: nil,
@@ -154,10 +153,10 @@ module Legion
                         cpu_seconds: timeout.ceil, file_bytes: 1_048_576 } }
           end
 
-          def valid_boundary?(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, protected_paths:, input_limit:)
-            valid_scratch?(dir) && entry && File.file?(entry) && valid_input?(input, limit: input_limit) &&
-              valid_load_paths?(paths: load_paths, scratch: dir) && valid_timeout?(timeout) &&
-              valid_output_limit?(output_bytes) && protected_paths
+          def valid_boundary?(dir:, entry:, input:, load_paths:, protected_paths:, limits:, **)
+            valid_scratch?(dir) && entry && File.file?(entry) && valid_input?(input, limit: limits[:input_limit]) &&
+              valid_load_paths?(paths: load_paths, scratch: dir) && valid_timeout?(limits[:timeout]) &&
+              valid_output_limit?(limits[:output_bytes]) && protected_paths
           end
 
           def canonical_path(path)
@@ -185,11 +184,11 @@ module Legion
             stat.directory? && stat.owned? && stat.mode.nobits?(0o077)
           end
 
-          def valid_input?(input, limit:)
+          def valid_input?(input, limit:, **)
             input.is_a?(String) && input.bytesize <= limit
           end
 
-          def valid_load_paths?(paths:, scratch:)
+          def valid_load_paths?(paths:, scratch:, **)
             return false unless paths
 
             # Gem require paths include native extension directories as well
@@ -215,7 +214,7 @@ module Legion
             limit.is_a?(Integer) && limit.positive? && limit <= 1_048_576
           end
 
-          def spawn_child(dir:, entry:, load_paths:, timeout:, profile:, runtime:)
+          def spawn_child(dir:, entry:, load_paths:, timeout:, profile:, runtime:, **)
             stdin_read, stdin = IO.pipe
             stdout, stdout_write = IO.pipe
             stderr, stderr_write = IO.pipe
@@ -241,7 +240,7 @@ module Legion
             raise
           end
 
-          def drain(stdin:, input:, stdout:, stderr:, deadline:, output_bytes:, cancellation:)
+          def drain(stdin:, input:, stdout:, stderr:, deadline:, output_bytes:, cancellation:, **)
             buffers = { stdout => String.new(encoding: Encoding::BINARY), stderr => String.new(encoding: Encoding::BINARY) }
             streams = [stdout, stderr]
             offset = 0
@@ -265,7 +264,7 @@ stderr: buffers[stderr] }
             { success: true, output: buffers[stdout], stderr: buffers[stderr] }
           end
 
-          def write_input(stdin:, input:, offset:)
+          def write_input(stdin:, input:, offset:, **)
             written = stdin.write_nonblock(input.byteslice(offset, 16_384), exception: false)
             offset += written if written.is_a?(Integer)
             stdin.close if offset == input.bytesize
@@ -276,7 +275,7 @@ stderr: buffers[stderr] }
             offset
           end
 
-          def read_stream(io:, streams:, buffer:, limit:)
+          def read_stream(io:, streams:, buffer:, limit:, **)
             data = io.read_nonblock(16_384, exception: false)
             return true if data == :wait_readable
 
@@ -290,7 +289,7 @@ stderr: buffers[stderr] }
             data.bytesize <= available
           end
 
-          def wait_for(pid:, deadline:)
+          def wait_for(pid:, deadline:, **)
             while monotonic < deadline
               waited, status = ::Process.waitpid2(pid, ::Process::WNOHANG)
               return status if waited
@@ -303,7 +302,7 @@ stderr: buffers[stderr] }
             nil
           end
 
-          def stop(pid:)
+          def stop(pid:, **)
             waited, status = ::Process.waitpid2(pid, ::Process::WNOHANG)
             return status if waited
 
@@ -330,7 +329,7 @@ stderr: buffers[stderr] }
             ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
           end
 
-          def valid_runtime?(runtime:)
+          def valid_runtime?(runtime:, **)
             return false unless runtime.is_a?(Hash) && runtime.keys.sort == %i[adapter executable executable_sha256 read_roots version]
             return false unless %w[ruby python].include?(runtime[:adapter]) && runtime[:version].is_a?(String)
             return false unless canonical_path(runtime[:executable]) == runtime[:executable] && File.executable?(runtime[:executable])
@@ -341,19 +340,19 @@ stderr: buffers[stderr] }
             roots && !roots.empty? && roots == runtime[:read_roots].sort && roots.all? { |path| runtime_root?(path: path) }
           end
 
-          def valid_executable?(runtime:)
+          def valid_executable?(runtime:, **)
             stat = File.stat(runtime[:executable])
             stat.file? && !stat.setuid? && !stat.setgid? && stat.mode.nobits?(0o022) &&
               Digest::SHA256.file(runtime[:executable]).hexdigest == runtime[:executable_sha256]
           end
 
-          def runtime_root?(path:)
+          def runtime_root?(path:, **)
             return false if ['/', '/Users', '/usr', '/opt', '/private', '/Library', '/Applications', Dir.home].include?(path)
 
             (File.directory?(path) || File.file?(path)) && File.stat(path).mode.nobits?(0o022)
           end
 
-          def append_runtime_profile(lines:, runtime:)
+          def append_runtime_profile(lines:, runtime:, **)
             unless runtime
               lines << %((allow file-read* (subpath "#{RUBY_PREFIX}")))
               return
@@ -373,7 +372,7 @@ stderr: buffers[stderr] }
             end
           end
 
-          def build_profile(scratch:, entry:, libraries:, denied:, source_dir:, runtime:)
+          def build_profile(scratch:, entry:, libraries:, denied:, source_dir:, runtime:, **)
             lines = ['(version 1)', '(allow default)',
                      '(deny file-read* (subpath "/"))', '(allow file-read-metadata (subpath "/"))']
             # dyld-support.sb requires opening "/" as libignition's openat root.

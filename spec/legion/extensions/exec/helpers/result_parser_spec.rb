@@ -4,6 +4,13 @@ require 'spec_helper'
 
 RSpec.describe Legion::Extensions::Exec::Helpers::ResultParser do
   describe '.parse_rspec' do
+    it 'does not credit zero examples, all pending or outside-example errors as a passing suite' do
+      ['0 examples, 0 failures', '2 examples, 0 failures, 2 pending',
+       '2 examples, 0 failures, 1 error occurred outside of examples'].each do |output|
+        expect(described_class.parse_rspec(output: output, trace_id: 'example')[:passed]).to be false
+      end
+    end
+
     it 'parses successful rspec output' do
       output = "Finished in 0.5 seconds\n42 examples, 0 failures"
       result = described_class.parse_rspec(output)
@@ -48,7 +55,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ResultParser do
       expect(result[:examples]).to eq(0)
       expect(result[:failures]).to eq(0)
       expect(result[:pending]).to eq(0)
-      expect(result[:passed]).to be true
+      expect(result[:passed]).to be false
     end
 
     it 'returns zero pending when not mentioned' do
@@ -60,11 +67,16 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ResultParser do
     it 'handles empty string' do
       result = described_class.parse_rspec('')
       expect(result[:examples]).to eq(0)
-      expect(result[:passed]).to be true
+      expect(result[:passed]).to be false
     end
   end
 
   describe '.parse_rubocop' do
+    it 'recognizes normal clean output but refuses zero inspected files' do
+      expect(described_class.parse_rubocop(output: '2 files inspected, no offenses detected')[:clean]).to be true
+      expect(described_class.parse_rubocop(output: '0 files inspected, 0 offenses detected')[:clean]).to be false
+    end
+
     it 'parses clean rubocop output' do
       output = "Inspecting 12 files\n\n12 files inspected, 0 offenses detected"
       result = described_class.parse_rubocop(output)
@@ -93,17 +105,23 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ResultParser do
       result = described_class.parse_rubocop('rubocop crashed')
       expect(result[:files]).to eq(0)
       expect(result[:offenses]).to eq(0)
-      expect(result[:clean]).to be true
+      expect(result[:clean]).to be false
     end
 
     it 'handles empty string' do
       result = described_class.parse_rubocop('')
       expect(result[:files]).to eq(0)
-      expect(result[:clean]).to be true
+      expect(result[:clean]).to be false
     end
   end
 
   describe '.parse_git_status' do
+    it 'does not credit staged additions, renames or conflict states as clean' do
+      %w[A R UU].each do |status|
+        expect(described_class.parse_git_status(output: "#{status.ljust(2)} changed.rb\n")[:clean]).to be false
+      end
+    end
+
     it 'returns clean for empty output' do
       result = described_class.parse_git_status('')
       expect(result[:clean]).to be true

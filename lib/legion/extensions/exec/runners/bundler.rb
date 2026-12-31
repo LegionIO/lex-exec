@@ -2,19 +2,20 @@
 
 require 'legion/extensions/exec/helpers/project_verification'
 require 'legion/extensions/exec/helpers/project_preparation'
+require 'legion/logging/helper'
+require 'legion/settings/helper'
+require 'shellwords'
 
 module Legion
   module Extensions
     module Exec
       module Runners
-        module Bundler # rubocop:disable Legion/Extension/RunnerIncludeHelpers
+        module Bundler
+          include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
+                                                      Legion::Extensions::Helpers.const_defined?(:Lex, false)
+          extend Legion::Logging::Helper
+          extend Legion::Settings::Helper
           extend Legion::Extensions::Definitions
-
-          module_function
-
-          def self.trigger_words
-            %w[bundle bundler gem gems install rspec rubocop test lint]
-          end
 
           definition :verify_project,
                      desc:             'Check a trusted local Ruby project with its own frozen bundle',
@@ -25,12 +26,6 @@ module Legion
                        success: { type: :boolean }, rspec: { type: :hash }, rubocop: { type: :hash },
                        error: { type: :symbol }
                      }
-
-          def verify_project(path:, binding: nil, **)
-            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
-
-            Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call(binding: binding)
-          end
 
           definition :prepare_project,
                      desc:             'Prepare an approved local Ruby project from installed gems for frozen verification',
@@ -43,11 +38,6 @@ module Legion
                      }
 
           # Local callers must establish their own project approval and scope.
-          def prepare_project(path:, **)
-            return { success: false, error: :disabled } if Legion::Extensions::Exec.settings[:enabled] == false
-
-            Legion::Extensions::Exec::Helpers::ProjectPreparation.new(path: path).call
-          end
 
           definition :install,
                      desc:          'Run bundle install in a Ruby project',
@@ -56,10 +46,6 @@ module Legion
                      mcp_tier:      :standard,
                      inputs:        { properties: { path: { type: 'string' } }, required: ['path'] },
                      trigger_words: %w[bundle install gems]
-
-          def install(path:, **)
-            Runners::Shell.execute(command: 'bundle install', cwd: path, timeout: 300_000)
-          end
 
           definition :exec_rspec,
                      desc:          'Run bundle exec rspec and parse the suite summary',
@@ -71,19 +57,6 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[rspec spec test suite]
 
-          def exec_rspec(path:, format: 'progress', **)
-            result = Runners::Shell.execute(
-              command: "bundle exec rspec --format #{format}",
-              cwd:     path,
-              timeout: 300_000
-            )
-            return result unless result[:stdout] || result[:stderr] # rubocop:disable Legion/Extension/RunnerReturnHash
-
-            raw     = result[:stdout] || result[:stderr] || ''
-            parsed  = Helpers::ResultParser.parse_rspec(raw)
-            result.merge(parsed: parsed)
-          end
-
           definition :exec_rubocop,
                      desc:          'Run bundle exec rubocop with optional autocorrect and parse offenses',
                      mcp_prefix:    'exec.bundler.exec_rubocop',
@@ -94,13 +67,48 @@ module Legion
                                       required:   ['path'] },
                      trigger_words: %w[rubocop lint autocorrect offenses]
 
-          def exec_rubocop(path:, autocorrect: false, **)
-            cmd    = autocorrect ? 'bundle exec rubocop -A' : 'bundle exec rubocop'
-            result = Runners::Shell.execute(command: cmd, cwd: path, timeout: 120_000)
-            return result unless result[:stdout] # rubocop:disable Legion/Extension/RunnerReturnHash
+          class << self
+            def trigger_words
+              %w[bundle bundler gem gems install rspec rubocop test lint]
+            end
 
-            parsed = Helpers::ResultParser.parse_rubocop(result[:stdout] || '')
-            result.merge(parsed: parsed)
+            def verify_project(path:, binding: nil, **)
+              return { success: false, error: :disabled } if settings[:enabled] == false
+
+              Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path).call(binding: binding)
+            end
+
+            def prepare_project(path:, **)
+              return { success: false, error: :disabled } if settings[:enabled] == false
+
+              Legion::Extensions::Exec::Helpers::ProjectPreparation.new(path: path).call
+            end
+
+            def install(path:, **)
+              Legion::Extensions::Exec::Runners::Shell.execute(command: 'bundle install', cwd: path, timeout: 300_000)
+            end
+
+            def exec_rspec(path:, format: 'progress', **)
+              result = Legion::Extensions::Exec::Runners::Shell.execute(
+                command: "bundle exec rspec --format #{Shellwords.shellescape(format.to_s)}",
+                cwd:     path,
+                timeout: 300_000
+              )
+              return { **result } unless result[:stdout] || result[:stderr]
+
+              raw     = result[:stdout] || result[:stderr] || ''
+              parsed  = Legion::Extensions::Exec::Helpers::ResultParser.parse_rspec(output: raw)
+              result.merge(parsed: parsed)
+            end
+
+            def exec_rubocop(path:, autocorrect: false, **)
+              cmd    = autocorrect ? 'bundle exec rubocop -A' : 'bundle exec rubocop'
+              result = Legion::Extensions::Exec::Runners::Shell.execute(command: cmd, cwd: path, timeout: 120_000)
+              return { **result } unless result[:stdout]
+
+              parsed = Legion::Extensions::Exec::Helpers::ResultParser.parse_rubocop(output: result[:stdout] || '')
+              result.merge(parsed: parsed)
+            end
           end
         end
       end

@@ -15,8 +15,9 @@ module Legion
               version: RUBY_VERSION, read_roots: roots.map { |path| File.realpath(path) }.uniq.sort }
           end
 
-          def launch(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, protected_paths: [])
-            result = super
+          def launch(dir:, entry:, input:, load_paths:, timeout:, output_bytes:, protected_paths: [], **)
+            result = super(dir: dir, entry: entry, input: input, load_paths: load_paths, timeout: timeout,
+                           output_bytes: output_bytes, protected_paths: protected_paths)
             result.except(:execution)
           end
         end

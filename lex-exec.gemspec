@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'lib/legion/extensions/exec/version'
+require File.expand_path('lib/legion/extensions/exec/version', __dir__)
 
 Gem::Specification.new do |spec|
   spec.name                  = 'lex-exec'
@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.email                 = ['matthewdiverson@gmail.com']
 
   spec.summary               = 'LEX::Exec'
-  spec.description           = 'Safe sandboxed shell execution for LegionIO'
+  spec.description           = 'Local execution and isolated candidate verification for LegionIO'
   spec.homepage              = 'https://github.com/LegionIO/lex-exec'
   spec.license               = 'MIT'
   spec.required_ruby_version = '>= 3.4'

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.27] - 2026-12-31
+
+### Fixed
+- Apply framework settings, logging, exception, loading and keyword conventions throughout Exec while retaining published standalone and local execution contracts.
+- Clarify that provider-neutral local Git observations belong to Exec; retain the separately documented legacy GitHub repository creation contract until an equivalent owner migration exists.
+- Keep command arguments and synthetic credentials out of logs/audit; retain safe executable, status and timing metadata without changing execution or authentication.
+- Preserve existing runner exposure with public singleton operations and move implementation work to non-runner owners without private methods or new commands.
+- Refuse traversal in task/workspace identifiers at the native owner, and stop treating missing suite/lint evidence or unhandled Git states as clean results.
+- Exercise the real published native Definitions owner plus standalone and late-owner metadata compatibility using a test-only dependency.
+
+## [0.1.26] - 2026-12-31
+
+### Added
+- Add local, bounded verified file writes within an explicitly selected owned workspace. Preserve existing permission bits, reject unsafe paths and conflicting prior bytes, and return exact readback commitments without introducing a runner or remote write surface.
+- Observe local checkout identity, native ancestry and independently expected registered push destinations through one generic helper, without exposing remote URLs or credentials.
+
+### Fixed
+- Preserve absent exit codes for signaled/non-exited shell children instead of converting them to zero. Native unsuccessful status remains unsuccessful in command results and audit counts.
+- Preserve native shared-checkout read authorization and explicitly selected case-insensitive repository normalization without aliasing doubled suffixes.
+
 ## [0.1.25] - 2026-12-30
 
 ### Fixed

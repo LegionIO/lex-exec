@@ -31,13 +31,11 @@ module Legion
             json_load(@scan.string)
           end
 
-          private
-
           def whitespace
             @scan.skip(/[ \t\r\n]*/)
           end
 
-          def value(depth:)
+          def value(depth:, **)
             raise Invalid if depth > 100
 
             whitespace
@@ -53,7 +51,7 @@ module Legion
             whitespace
           end
 
-          def object(depth:)
+          def object(depth:, **)
             keys = {}
             whitespace
             return if @scan.scan('}')
@@ -79,7 +77,7 @@ module Legion
             raise Invalid
           end
 
-          def array(depth:)
+          def array(depth:, **)
             whitespace
             return if @scan.scan(']')
 

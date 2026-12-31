@@ -18,6 +18,17 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
 
   # -- positive: candidate with $LOAD_PATH dependency library --
 
+  it 'ignores extra context without forwarding runtime or source privileges through the legacy Ruby API' do
+    Dir.mktmpdir('read-boundary-extra-context-') do |scratch|
+      entry = File.join(scratch, 'entry.rb')
+      File.write(entry, "$stdout.write('legacy')")
+      result = launcher.launch(dir: scratch, entry: entry, input: '', load_paths: [scratch], timeout: 10,
+                               output_bytes: 1024, runtime: {}, source_dir: '/untrusted/extra/context')
+
+      expect(result).to include(success: true, output: 'legacy')
+    end
+  end
+
   it 'runs a candidate that requires a dependency from an explicitly declared library path' do
     Dir.mktmpdir('read-boundary-dep-') do |dep_root|
       # Synthetic "gem" library
@@ -47,7 +58,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
         )
 
         expect(result[:success]).to be(true), -> { "expected success but got #{result.inspect}" }
-        parsed = JSON.parse(result[:output], symbolize_names: true)
+        parsed = Legion::JSON.load(result[:output])
         expect(parsed).to eq(value: 21)
       end
     end
@@ -96,14 +107,14 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
         end
       RUBY
 
-      input = JSON.generate({ path: target })
+      input = Legion::JSON.dump({ path: target })
       result = launcher.launch(
         dir: scratch, entry: probe_entry, input: input,
         load_paths: [scratch], timeout: 10, output_bytes: 65_536
       )
 
       expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-      parsed = JSON.parse(result[:output], symbolize_names: true)
+      parsed = Legion::JSON.load(result[:output])
       expect(parsed[:allowed]).to be(false), "candidate could read undeclared home file: #{parsed}"
       expect(parsed[:error]).to eq('EPERM')
     end
@@ -129,14 +140,14 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
           end
         RUBY
 
-        input = JSON.generate({ path: private_file })
+        input = Legion::JSON.dump({ path: private_file })
         result = launcher.launch(
           dir: scratch, entry: probe_entry, input: input,
           load_paths: [scratch], timeout: 10, output_bytes: 65_536
         )
 
         expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-        parsed = JSON.parse(result[:output], symbolize_names: true)
+        parsed = Legion::JSON.load(result[:output])
         expect(parsed[:allowed]).to be(false), "candidate could read adjacent tmpdir file without protected_paths: #{parsed}"
         expect(parsed[:error]).to eq('EPERM')
         expect(File.read(private_file)).to eq('controller-secret-data')
@@ -187,7 +198,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
           end
         RUBY
 
-        input = JSON.generate({ path: secret })
+        input = Legion::JSON.dump({ path: secret })
         result = launcher.launch(
           dir: scratch, entry: probe_entry, input: input,
           load_paths: [scratch, lib_dir], timeout: 10, output_bytes: 65_536,
@@ -195,7 +206,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
         )
 
         expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-        parsed = JSON.parse(result[:output], symbolize_names: true)
+        parsed = Legion::JSON.load(result[:output])
         expect(parsed[:allowed]).to be(false), "candidate could read protected file inside library: #{parsed}"
         expect(parsed[:error]).to eq('EPERM')
       end
@@ -233,7 +244,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
 
         readable = File.join(lib_dir, 'readable_helper.rb')
         sealed   = File.join(controls, 'sealed.json')
-        input = JSON.generate({ paths: [readable, sealed] })
+        input = Legion::JSON.dump({ paths: [readable, sealed] })
         result = launcher.launch(
           dir: scratch, entry: probe_entry, input: input,
           load_paths: [scratch, lib_dir], timeout: 10, output_bytes: 65_536,
@@ -241,7 +252,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
         )
 
         expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-        parsed = JSON.parse(result[:output], symbolize_names: true)
+        parsed = Legion::JSON.load(result[:output])
         lib_result = parsed.find { |r| r[:path].end_with?('readable_helper.rb') }
         ctl_result = parsed.find { |r| r[:path].end_with?('sealed.json') }
         expect(lib_result[:allowed]).to be(true), "library file unreadable: #{lib_result}"
@@ -286,7 +297,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
         )
 
         expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-        parsed = JSON.parse(result[:output], symbolize_names: true)
+        parsed = Legion::JSON.load(result[:output])
         scratch_write = parsed.find { |r| r[:probe] == 'scratch_write' }
         outside_write = parsed.find { |r| r[:probe] == 'outside_write' }
         expect(scratch_write[:allowed]).to be(true)
@@ -328,7 +339,7 @@ RSpec.describe 'IsolatedRuby read boundary', if: RUBY_PLATFORM.include?('darwin'
       )
 
       expect(result[:success]).to be(true), -> { "child failed: #{result.inspect}" }
-      parsed = JSON.parse(result[:output], symbolize_names: true)
+      parsed = Legion::JSON.load(result[:output])
       parsed.each do |row|
         expect(row[:allowed]).to be(false), "#{row[:probe]} was allowed: #{row}"
         expect(row[:error]).to eq('EPERM')

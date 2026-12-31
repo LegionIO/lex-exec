@@ -35,17 +35,17 @@ RSpec.describe 'public_call_child entry point' do
         end
       RUBY
 
-      input = JSON.generate(
-        module_name: 'PublicCallChildFixture',
-        payloads:    [{ value: { sample: [1, false] } }]
-      )
+      input = Legion::JSON.dump({
+                                  module_name: 'PublicCallChildFixture',
+                                  payloads:    [{ value: { sample: [1, false] } }]
+                                })
       stdout, stderr, status = Timeout.timeout(5) do
         Open3.capture3(RbConfig.ruby, entry, chdir: directory, stdin_data: input)
       end
 
       expect(stderr).to eq('')
       expect(status).to be_success
-      expect(JSON.parse(stdout, symbolize_names: true)).to eq(
+      expect(Legion::JSON.load(stdout)).to eq(
         [{ output: { received: { sample: [1, false] } }, unchanged: true }]
       )
     end

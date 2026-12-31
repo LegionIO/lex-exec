@@ -63,8 +63,6 @@ module Legion
             { success: false, error: :verification_unavailable }
           end
 
-          private
-
           def valid_binding?
             return false unless @requested_path == @path
 
@@ -96,11 +94,11 @@ module Legion
             end
           end
 
-          def bound_failure(reason:)
+          def bound_failure(reason:, **)
             { success: false, status: :unassessed, schema_version: 2, reason: reason, executions: @executions }
           end
 
-          def bound_report(result:)
+          def bound_report(result:, **)
             report = { schema_version: 2, project_ref: @binding[:project_ref], scope_ref: @binding[:scope_ref],
                        operation_id: @binding[:operation_id], implementation_ref: @binding[:implementation_ref],
                        source_set_digest: @binding[:source_set_digest], check_contract_ref: @binding[:check_contract_ref],
@@ -121,7 +119,7 @@ module Legion
             end
           end
 
-          def check_project(home:)
+          def check_project(home:, **)
             suite = run_check(check: :rspec, home: home)
             return { success: false, rspec: suite, error: suite[:error] } unless suite[:success] || @binding
 
@@ -129,7 +127,7 @@ module Legion
             { success: suite[:success] && lint[:success], rspec: suite, rubocop: lint, error: suite[:error] || lint[:error] }.compact
           end
 
-          def run_check(check:, home:)
+          def run_check(check:, home:, **)
             report = File.join(home, "#{check}.json")
             argv = ['exec', check.to_s, '--format', 'json', '--out', report]
             argv.push('--format', 'progress', '--out', File.join(home, 'progress.txt')) if check == :rspec
@@ -153,7 +151,7 @@ module Legion
             { success: false, error: :invalid_report }
           end
 
-          def complete_checks?(check:, data:)
+          def complete_checks?(check:, data:, **)
             if check == :rspec
               ids = data[:examples].map { |row| row[:id] }
               ids.all?(String) && ids.uniq == ids && ids.sort == @contract[:rspec_example_ids].sort
@@ -163,11 +161,11 @@ module Legion
             end
           end
 
-          def valid_report?(path:)
+          def valid_report?(path:, **)
             !File.symlink?(path) && File.file?(path) && File.size(path).between?(1, @limit)
           end
 
-          def run_bundle(argv:, home:)
+          def run_bundle(argv:, home:, **)
             remaining = @deadline - ::Process.clock_gettime(::Process::CLOCK_MONOTONIC)
             return unless remaining.positive?
 
@@ -193,7 +191,7 @@ module Legion
             stop_check(waiter: waiter) if waiter && !complete
           end
 
-          def stop_check(waiter:)
+          def stop_check(waiter:, **)
             ::Process.kill('KILL', -waiter.pid)
           rescue Errno::ESRCH => e
             handle_exception(e, level: :warn, operation: :stop_project_check)
@@ -201,7 +199,7 @@ module Legion
             waiter.join
           end
 
-          def environment(home:)
+          def environment(home:, **)
             {
               'PATH' => [File.dirname(RbConfig.ruby), '/usr/bin', '/bin'].join(File::PATH_SEPARATOR),
               'HOME' => home, 'TMPDIR' => home, 'GEM_HOME' => Gem.dir, 'GEM_PATH' => Gem.path.join(File::PATH_SEPARATOR),
@@ -210,7 +208,7 @@ module Legion
             }
           end
 
-          def suite_summary(data:)
+          def suite_summary(data:, **)
             case data
             in { summary: { example_count: Integer => count, failure_count: Integer => failures,
                             pending_count: Integer => pending, errors_outside_of_examples_count: Integer => errors },
@@ -228,7 +226,7 @@ module Legion
             end
           end
 
-          def lint_summary(data:)
+          def lint_summary(data:, **)
             case data
             in { summary: { inspected_file_count: Integer => files, offense_count: Integer => offenses,
                             target_file_count: Integer => total }, files: Array => rows }
@@ -243,7 +241,7 @@ module Legion
             end
           end
 
-          def lint_offense_locations(rows:)
+          def lint_offense_locations(rows:, **)
             rows.flat_map do |row|
               path = relative_lint_path(path: row[:path])
               next [] unless path
@@ -263,7 +261,7 @@ module Legion
             end
           end
 
-          def relative_lint_path(path:)
+          def relative_lint_path(path:, **)
             return unless path.is_a?(String) && !path.empty? && !path.include?("\0")
 
             root = File.realpath(@path)

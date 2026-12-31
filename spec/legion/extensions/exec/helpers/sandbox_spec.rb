@@ -6,6 +6,17 @@ RSpec.describe Legion::Extensions::Exec::Helpers::Sandbox do
   subject(:sandbox) { described_class.new }
 
   describe '#allowed?' do
+    it 'uses current native settings while retaining published positional and dynamic-name compatibility' do
+      constants = Legion::Extensions::Exec::Helpers::Constants
+      Legion::Settings.with_overlay(extensions: { exec: { python: { virtualenv: '/synthetic/venv' } } }) do
+        expect(constants.venv_python).to eq('/synthetic/venv/bin/python3')
+        expect(constants::LEGION_PYTHON_VENV).to eq('/synthetic/venv')
+        expect(constants::ALLOWED_COMMANDS).to include(constants.venv_python)
+        expect(sandbox.check(command: '/synthetic/venv/bin/python3 script.py', trace_id: 'example')[:allowed]).to be true
+        expect(sandbox.allowed?('/synthetic/venv/bin/python3 script.py')[:allowed]).to be true
+      end
+    end
+
     context 'with allowlisted commands' do
       it 'allows git commands' do
         result = sandbox.allowed?('git status')

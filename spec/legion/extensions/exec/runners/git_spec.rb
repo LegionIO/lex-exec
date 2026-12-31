@@ -35,19 +35,19 @@ RSpec.describe Legion::Extensions::Exec::Runners::Git do
     it 'runs git add with specific files' do
       runner.add(path: '/tmp/repo', files: 'lib/foo.rb')
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'git add lib/foo.rb', cwd: '/tmp/repo')
+        .with(command: 'git add -- lib/foo.rb', cwd: '/tmp/repo')
     end
 
     it 'joins array of files' do
       runner.add(path: '/tmp/repo', files: ['lib/a.rb', 'lib/b.rb'])
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'git add lib/a.rb lib/b.rb', cwd: '/tmp/repo')
+        .with(command: 'git add -- lib/a.rb lib/b.rb', cwd: '/tmp/repo')
     end
 
     it 'shellescapes file paths' do
       runner.add(path: '/tmp/repo', files: ['file with space.rb'])
       expect(Legion::Extensions::Exec::Runners::Shell).to have_received(:execute)
-        .with(command: 'git add file\\ with\\ space.rb', cwd: '/tmp/repo')
+        .with(command: 'git add -- file\\ with\\ space.rb', cwd: '/tmp/repo')
     end
   end
 

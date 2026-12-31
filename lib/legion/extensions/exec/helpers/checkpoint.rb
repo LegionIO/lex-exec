@@ -8,7 +8,7 @@ module Legion
       module Helpers
         module Checkpoint
           class << self
-            def save(worktree_path:, label:, task_id:)
+            def save(worktree_path:, label:, task_id:, **)
               Dir.chdir(worktree_path) do
                 Open3.capture3('git', 'add', '-A')
 
@@ -31,7 +31,7 @@ module Legion
               end
             end
 
-            def restore(worktree_path:, label:, task_id:)
+            def restore(worktree_path:, label:, task_id:, **)
               ref = "refs/checkpoints/#{task_id}/#{label}"
               Dir.chdir(worktree_path) do
                 _stdout, stderr, status = Open3.capture3('git', 'checkout', ref, '--', '.')
@@ -39,7 +39,7 @@ module Legion
               end
             end
 
-            def list_checkpoints(task_id:)
+            def list_checkpoints(task_id:, **)
               pattern = "refs/checkpoints/#{task_id}/"
               stdout, = Open3.capture3('git', 'for-each-ref', '--format=%(refname) %(creatordate:iso8601)', pattern)
               checkpoints = stdout.strip.split("\n").filter_map do |line|
@@ -52,7 +52,7 @@ module Legion
               { success: true, checkpoints: checkpoints }
             end
 
-            def prune(task_id:)
+            def prune(task_id:, **)
               pattern = "refs/checkpoints/#{task_id}/"
               stdout, = Open3.capture3('git', 'for-each-ref', '--format=%(refname)', pattern)
               refs = stdout.strip.split("\n").reject(&:empty?)
