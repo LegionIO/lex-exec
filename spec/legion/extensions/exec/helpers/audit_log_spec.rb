@@ -112,6 +112,13 @@ RSpec.describe Legion::Extensions::Exec::Helpers::AuditLog do
       expect(log.stats[:failure]).to eq(2)
     end
 
+    it 'preserves a missing exit code as an unsuccessful observation' do
+      record_entry(exit_code: nil)
+
+      expect(log.entries.first[:exit_code]).to be_nil
+      expect(log.stats).to include(success: 0, failure: 1)
+    end
+
     it 'calculates average duration' do
       record_entry(duration_ms: 100)
       record_entry(duration_ms: 200)

@@ -50,7 +50,7 @@ module Legion
             end
 
             duration_ms = ((::Process.clock_gettime(::Process::CLOCK_MONOTONIC) - start_time) * 1000).round
-            exit_code   = status.exitstatus.to_i
+            exit_code   = status.exitstatus
             truncated   = false
 
             if stdout.bytesize > Helpers::Constants::MAX_OUTPUT_BYTES
@@ -66,7 +66,7 @@ module Legion
             Legion::Logging.debug("[lex-exec] exit=#{exit_code} duration=#{duration_ms}ms cmd=#{command}") # rubocop:disable Legion/HelperMigration/DirectLogging
 
             {
-              success:     exit_code.zero?,
+              success:     status.success? == true && exit_code.is_a?(Integer) && exit_code.zero?,
               stdout:      stdout,
               stderr:      stderr,
               exit_code:   exit_code,

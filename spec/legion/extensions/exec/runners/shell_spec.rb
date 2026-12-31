@@ -6,7 +6,7 @@ RSpec.describe Legion::Extensions::Exec::Runners::Shell do
   subject(:runner) { described_class }
 
   def make_status(exit_code)
-    instance_double(Process::Status, exitstatus: exit_code)
+    instance_double(Process::Status, exitstatus: exit_code, success?: exit_code == 0)
   end
 
   describe '.execute' do
@@ -25,6 +25,16 @@ RSpec.describe Legion::Extensions::Exec::Runners::Shell do
         expect(result[:success]).to be false
         expect(result[:exit_code]).to eq(1)
         expect(result[:stderr]).to eq("error\n")
+      end
+
+      it 'preserves an unknown non-exit status without crediting command or audit success' do
+        allow(Open3).to receive(:capture3).and_return(['', '', instance_double(Process::Status, exitstatus: nil, success?: nil)])
+        runner.send(:audit_log).clear
+
+        result = runner.execute(command: 'git status', cwd: '/tmp')
+
+        expect(result).to include(success: false, exit_code: nil)
+        expect(runner.audit[:stats]).to include(total: 1, success: 0, failure: 1)
       end
 
       it 'returns duration_ms as an integer' do

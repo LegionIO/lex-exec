@@ -35,7 +35,7 @@ module Legion
           def stats
             @mutex.synchronize do
               total    = @entries.size
-              success  = @entries.count { |e| e[:exit_code].zero? }
+              success  = @entries.count { |e| e[:exit_code].is_a?(Integer) && e[:exit_code].zero? }
               failure  = total - success
               avg_dur  = total.zero? ? 0 : (@entries.sum { |e| e[:duration_ms] } / total.to_f).round(2)
 

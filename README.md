@@ -146,6 +146,88 @@ report fails the check. The two checks share
 `extensions.exec.verification.timeout_seconds` (300 seconds).
 `extensions.exec.verification.report_bytes` defaults to 16,777,216 per file.
 
+### Verified local file writes
+
+An authorized in-process caller can write one file in an explicitly selected,
+already owned workspace:
+
+```ruby
+result = Legion::Extensions::Exec::Helpers::VerifiedWrite.write(
+  workspace_path: '/canonical/owned/project', path: 'lib/example.rb',
+  content: "# exact replacement bytes\n", expected_sha256: prior_file_sha256
+)
+```
+
+The root must already exist, be canonical and belong to the executing user.
+The caller establishes project approval, permitted edits and exclusive custody
+of the workspace. Paths use the existing source-manifest rules; repository
+metadata, symlinks, hardlinks and nonregular targets are refused. Each input and
+existing target is bounded by `isolation.source_bytes` (at most 65,536 bytes).
+The helper creates missing parent directories and preserves an existing file's
+permission bits and group. New files use 0644. Unrelated files are untouched.
+
+`expected_sha256` is the frozen prior file digest, or `nil` for expected absence.
+Different current bytes return `conflict`; an exact desired-byte replay returns
+unchanged success. Successful results contain `success`, the exact relative
+`path`, actual `byte_length`, `sha256` and `changed`. Every caller must check the
+result. A failed post-write check reports `changed: true` without claiming a
+verified digest. Recovery must reconcile that state before continuing.
+
+Staging and final readback check exact bytes and permission bits. Detected path
+or prior-state changes refuse replacement. The operation replaces a regular
+file inode and does not copy extended attributes or ACLs; callers must retain
+those requirements at their project owner. It is not a hostile concurrent-mutation sandbox, an atomic multi-file
+transaction, a crash-durable receipt, project approval or execution evidence.
+It executes no supplied content and adds no task, runner, CLI, MCP, HTTP or
+remote write surface. Trusted project checks and isolated candidate execution
+retain their separate boundaries.
+
+### Local checkout and push-destination observations
+
+`Legion::Extensions::Exec::Helpers::CheckoutIdentity.capture(workspace_path:,
+base: 'HEAD', expected_head: nil)` observes an explicitly selected canonical
+top-level checkout. It returns `success`, `workspace_path`, canonical `git_dir`,
+full `head` and `base_commit`, requested `base`, actual `branch`, `clean` and
+`base_ancestor`. Clean means raw porcelain output was exactly empty. An empty
+branch string records a detached checkout. Native ancestry exit 0 means true;
+exit 1 means false. An incomplete native result is unavailable. Optional
+`expected_head` must equal the actual immutable commit. Nested roots and detected
+root/head/branch changes refuse the observation. These are local facts, not
+source approval, a complete concurrent snapshot or proof of a remote repository.
+
+`CheckoutIdentity.repository_identity(url:)` parses supported HTTPS and explicit
+user SSH/scp locations into `success`, `transport`, `host`, effective `port`,
+`repository_path` and `ssh_user`. HTTPS userinfo is accepted as opaque existing
+configuration and excluded from every result. Raw URLs and authentication data
+are never returned. Unknown schemes, ambiguous/encoded paths and invalid ports
+are unsupported; no network operation resolves them.
+
+```ruby
+expected = Legion::Extensions::Exec::Helpers::CheckoutIdentity.repository_identity(
+  url: 'https://example.invalid/team/project.git'
+)
+destination = Legion::Extensions::Exec::Helpers::CheckoutIdentity.push_remote(
+  workspace_path: '/canonical/owned/project', expected_head: immutable_commit,
+  destinations: [expected], remote: 'delivery'
+)
+```
+
+The caller independently establishes every expected destination and checks each
+parser result. `push_remote` requires an immutable `expected_head` and compares
+all push URLs for the selected registered name against those exact transport,
+authority/port, path and SSH-user identities. Default path comparison is case
+sensitive; a caller may explicitly request `path_case_sensitive: false` for a
+repository service with that contract. With no selected name, exactly one
+matching registered remote is required. Success contains only `success: true`
+and that actual `remote` name. Missing, mismatched, ambiguous and unavailable
+results have distinct `reason` values. No default remote or URL is invented.
+Local reads never fetch, clone, switch branches, push, publish or grant approval.
+The helper introduces no runner, task, CLI, HTTP or MCP operation.
+
+Shell results retain `exit_code: nil` when a child did not exit normally;
+success requires native successful status and explicit exit 0. Audit readers
+count missing exit codes as unsuccessful observations.
+
 ### Git runner
 
 ```ruby
