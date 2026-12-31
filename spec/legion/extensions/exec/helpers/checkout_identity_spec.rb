@@ -100,12 +100,27 @@ RSpec.describe Legion::Extensions::Exec::Helpers::CheckoutIdentity do
   end
 
   it 'keeps case and SSH transport alternatives explicit at the independent caller' do
-    fixture_git(arguments: %w[remote add delivery git@example.invalid:Team/Project.git])
-    ssh = described_class.repository_identity(url: 'git@example.invalid:team/project.git')
+    fixture_git(arguments: %w[remote add delivery git@example.invalid:Team/Project.GIT])
+    ssh = described_class.repository_identity(url: 'git@example.invalid:team/project.git', path_case_sensitive: false)
     expect(resolve(remote: 'delivery')).to eq(success: false, reason: :remote_mismatch)
     expect(resolve(remote: 'delivery', destinations: [ssh])).to eq(success: false, reason: :remote_mismatch)
     expect(described_class.push_remote(workspace_path: workspace, expected_head: head, destinations: [destination, ssh],
                                        remote: 'delivery', path_case_sensitive: false)).to eq(success: true, remote: 'delivery')
+    fixture_git(arguments: %w[remote set-url delivery git@example.invalid:Team/Project.git.git])
+    expect(described_class.push_remote(workspace_path: workspace, expected_head: head, destinations: [destination, ssh],
+                                       remote: 'delivery', path_case_sensitive: false)).to eq(success: false, reason: :remote_mismatch)
+    expect(described_class.repository_identity(url: 'git@example.invalid:Team/Project.GIT', path_case_sensitive: false))
+      .to eq(ssh)
+  end
+
+  it 'leaves readable shared checkout ownership to the existing caller and Git protections' do
+    stat = File.stat(workspace)
+    allow(stat).to receive(:owned?).and_return(false)
+    allow(File).to receive(:stat).and_call_original
+    allow(File).to receive(:stat).with(workspace).and_return(stat)
+
+    expect(described_class.capture(workspace_path: workspace, expected_head: head)).to include(success: true, head: head)
+    expect(stat).not_to have_received(:owned?)
   end
 
   it 'reports incomplete native command receipts as unavailable rather than a negative match' do

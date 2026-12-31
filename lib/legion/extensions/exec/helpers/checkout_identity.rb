@@ -35,8 +35,9 @@ module Legion
               failure(reason: :checkout_unavailable)
             end
 
-            def repository_identity(url:, **)
+            def repository_identity(url:, path_case_sensitive: true, **)
               return failure(reason: :unsupported_repository_url) unless text?(value: url, limit: 4096)
+              return failure(reason: :unsupported_repository_url) unless [true, false].include?(path_case_sensitive)
 
               parts = url.match(%r{\A(?<transport>https|ssh)://(?:(?<user>[^/@\s]+)@)?(?<authority>[^/@\s]+)/(?<path>[^\s]+)\z}i)
               parts ||= url.match(%r{\A(?<user>[^/@:\s]+)@(?<authority>[^/:@\s]+):(?<path>[^\s]+)\z})
@@ -46,7 +47,9 @@ module Legion
               authority = parts[:authority].match(/\A(?<host>[a-zA-Z0-9][a-zA-Z0-9.-]*)(?::(?<port>[0-9]{1,5}))?\z/)
               return failure(reason: :unsupported_repository_url) unless authority
 
-              path = parts[:path].delete_suffix('/').delete_suffix('.git')
+              path = parts[:path].delete_suffix('/')
+              path = path.downcase(:fold) unless path_case_sensitive
+              path = path.delete_suffix('.git')
               descriptor = { transport: transport, host: authority[:host].downcase,
                              port: if authority[:port]
                                      authority[:port].to_i
@@ -125,7 +128,7 @@ module Legion
                 urls = result[:stdout].lines(chomp: true)
                 return failure(reason: :remote_unavailable) unless urls.size.between?(1, 512)
 
-                actual = urls.map { |url| repository_identity(url: url) }
+                actual = urls.map { |url| repository_identity(url: url, path_case_sensitive: sensitive) }
                 matches << name if actual.all? do |row|
                   row[:success] && destinations.any? { |expected| repository_matches?(actual: row, expected: expected, sensitive: sensitive) }
                 end
@@ -178,7 +181,7 @@ module Legion
 
             def canonical_root?(path:)
               text?(value: path, limit: 4096) && path.start_with?('/') && path != '/' && File.directory?(path) &&
-                !File.symlink?(path) && File.realpath(path) == path && File.stat(path).owned?
+                !File.symlink?(path) && File.realpath(path) == path
             end
 
             def root_identity(path:)

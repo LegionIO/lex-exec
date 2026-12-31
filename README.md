@@ -186,7 +186,9 @@ retain their separate boundaries.
 
 `Legion::Extensions::Exec::Helpers::CheckoutIdentity.capture(workspace_path:,
 base: 'HEAD', expected_head: nil)` observes an explicitly selected canonical
-top-level checkout. It returns `success`, `workspace_path`, canonical `git_dir`,
+top-level checkout. Existing caller authorization and native Git ownership
+protections govern shared readable checkouts; this read operation adds no owner
+or execution-origin gate. It returns `success`, `workspace_path`, canonical `git_dir`,
 full `head` and `base_commit`, requested `base`, actual `branch`, `clean` and
 `base_ancestor`. Clean means raw porcelain output was exactly empty. An empty
 branch string records a detached checkout. Native ancestry exit 0 means true;
@@ -195,7 +197,7 @@ exit 1 means false. An incomplete native result is unavailable. Optional
 root/head/branch changes refuse the observation. These are local facts, not
 source approval, a complete concurrent snapshot or proof of a remote repository.
 
-`CheckoutIdentity.repository_identity(url:)` parses supported HTTPS and explicit
+`CheckoutIdentity.repository_identity(url:, path_case_sensitive: true)` parses supported HTTPS and explicit
 user SSH/scp locations into `success`, `transport`, `host`, effective `port`,
 `repository_path` and `ssh_user`. HTTPS userinfo is accepted as opaque existing
 configuration and excluded from every result. Raw URLs and authentication data
@@ -217,7 +219,9 @@ parser result. `push_remote` requires an immutable `expected_head` and compares
 all push URLs for the selected registered name against those exact transport,
 authority/port, path and SSH-user identities. Default path comparison is case
 sensitive; a caller may explicitly request `path_case_sensitive: false` for a
-repository service with that contract. With no selected name, exactly one
+repository service with that contract. The parser uses the same explicit case
+policy, folding before removing exactly one `.git` suffix; doubled suffixes
+retain a distinct repository identity. With no selected name, exactly one
 matching registered remote is required. Success contains only `success: true`
 and that actual `remote` name. Missing, mismatched, ambiguous and unavailable
 results have distinct `reason` values. No default remote or URL is invented.

@@ -8,6 +8,7 @@
 
 ### Fixed
 - Preserve absent exit codes for signaled/non-exited shell children instead of converting them to zero. Native unsuccessful status remains unsuccessful in command results and audit counts.
+- Preserve native shared-checkout read authorization and explicitly selected case-insensitive repository normalization without aliasing doubled suffixes.
 
 ## [0.1.25] - 2026-12-30
 
