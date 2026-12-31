@@ -85,16 +85,17 @@ RSpec.describe 'Exec runner definition DSL wiring' do
       }
       File.binwrite(ARGV.fetch(2), Legion::JSON.dump(observed))
     RUBY
-    environment = { 'RUBYOPT' => nil, 'BUNDLE_GEMFILE' => nil, 'BUNDLE_BIN_PATH' => nil, 'LEGION_DNS_BOOTSTRAP' => 'false' }
+    environment = { 'RUBYOPT' => nil, 'BUNDLE_GEMFILE' => nil, 'BUNDLE_BIN_PATH' => nil,
+                    'GEM_HOME' => Gem.dir, 'GEM_PATH' => Gem.path.join(File::PATH_SEPARATOR), 'LEGION_DNS_BOOTSTRAP' => 'false' }
     Dir.mktmpdir('exec-native-metadata-') do |directory|
       result_path = File.join(directory, 'metadata.json')
-      _stdout, _stderr, status = Bundler.with_unbundled_env do
+      stdout, stderr, status = Bundler.with_unbundled_env do
         Timeout.timeout(15) do
           Open3.capture3(environment, RbConfig.ruby, '--disable-gems', '-I', sdk, '-e', script,
                          owner, late_owner ? 'late' : 'standalone', result_path, chdir: directory)
         end
       end
-      expect(status).to be_success
+      expect(status).to be_success, "standalone child exit=#{status.exitstatus}: #{stderr}\n#{stdout}"
       Legion::JSON.load(File.binread(result_path))
     end
   end
