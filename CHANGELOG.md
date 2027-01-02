@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.29] - 2027-01-02
+
+### Added
+- Expose `ProjectVerification#produce` for an approved synchronous owner to run the existing bound checks once and receive the same report envelope as `ProjectReport.verify`, without calling another runner or accepting an external report as execution evidence.
+
 ## [0.1.28] - 2027-01-01
 
 ### Added

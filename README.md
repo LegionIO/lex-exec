@@ -161,6 +161,14 @@ schema-2 report, exact `Legion::JSON.dump` bytes, the canonical Exec
 references. The caller is responsible for committing those bytes to its own
 ordinary project-material slot and obtaining its material reference/digest.
 
+An owner performing verification synchronously inside its own assigned job uses
+`Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: approved_root).produce(binding: binding)`.
+This runs the existing verifier once and returns the identical envelope through
+the same normalization. The owner resolves and approves the canonical workspace
+and exact binding before calling it, then records the actual result and its
+native task provenance. A caller-supplied report cannot replace that execution.
+Existing `ProjectVerification#call(binding: nil, **)` results remain compatible.
+
 The runner is explicitly `remote_invocable: false` and `mcp_exposed: false`:
 paths, source manifests, and check-contract bytes remain local inputs and are
 never RabbitMQ business arguments. It has no project-store lookup or write

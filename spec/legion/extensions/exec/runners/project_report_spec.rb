@@ -24,9 +24,10 @@ RSpec.describe Legion::Extensions::Exec::Runners::ProjectReport do
     canonical.merge(success: true, status: :observed,
                     report_digest: Legion::Extensions::Exec::Helpers::SourceManifest.digest(value: canonical))
   end
-  let(:verification) { instance_double(Legion::Extensions::Exec::Helpers::ProjectVerification, call: report) }
+  let(:verification) { Legion::Extensions::Exec::Helpers::ProjectVerification.new(path: path) }
 
   before do
+    allow(verification).to receive(:call).with(binding: binding).and_return(report)
     allow(Legion::Extensions::Exec::Helpers::ProjectVerification).to receive(:new).with(path: path).and_return(verification)
   end
 
@@ -43,7 +44,7 @@ RSpec.describe Legion::Extensions::Exec::Runners::ProjectReport do
     expect(result[:verification_expected]).to eq(
       binding.merge(checks: %w[rspec rubocop], execution_refs: %w[start-rspec start-rubocop], report_digest: report[:report_digest])
     )
-    expect(verification).to have_received(:call).with(binding: binding)
+    expect(verification).to have_received(:call).once.with(binding: binding)
     expect(result).not_to have_key(:verification_ref)
     expect(result).not_to have_key(:verification_digest)
   end

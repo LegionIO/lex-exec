@@ -163,6 +163,28 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
       expect(client.verify_project).not_to have_key(:schema_version)
     end
 
+    it 'produces the normalized envelope from its own checks once and refuses changed source before a start' do
+      verifier = described_class.new(path: @project)
+      result = verifier.produce(binding: binding)
+
+      expect(result).to include(success: true, status: :observed, report_bytes: Legion::JSON.dump(result[:report]))
+      expect(result[:verification_expected][:execution_refs]).to eq(result[:report][:executions].map { |execution| execution[:start_id] })
+      expect(commands.map { |command| command[1] }).to eq(%w[rspec rubocop])
+      pinned = binding
+      File.write(File.join(@project, 'Gemfile'), '# changed')
+      expect(verifier.produce(binding: pinned)).to eq(success: false, status: :unassessed, reason: :source_changed)
+      expect(commands.size).to eq(2)
+    end
+
+    it 'refuses production before executing checks when Exec is disabled' do
+      result = Legion::Settings.with_overlay(extensions: { exec: { enabled: false } }) do
+        described_class.new(path: @project).produce(binding: binding)
+      end
+
+      expect(result).to eq(success: false, status: :unavailable, reason: :disabled)
+      expect(commands).to be_empty
+    end
+
     it 'accepts shuffled complete IDs, rejects duplicates and measures both checks after RSpec fails' do
       suite[:examples].reverse!
       expect(client.verify_project(binding: binding)).to include(success: true, status: :observed)
@@ -204,6 +226,7 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
         target = File.join(@project, relative)
         FileUtils.mkdir_p(File.dirname(target))
         FileUtils.cp(File.join(root, relative), target)
+        File.chmod(0o644, target)
       end
       FileUtils.mkdir_p(File.join(@project, 'spec'))
     end
@@ -219,7 +242,24 @@ RSpec.describe Legion::Extensions::Exec::Helpers::ProjectVerification do
           end
         end
       RUBY_SOURCE
-      passed = described_class.new(path: @project).call
+      paths = %w[Gemfile Gemfile.lock lex-exec.gemspec .rubocop.yml lib/legion/extensions/exec/version.rb spec/fixture_spec.rb]
+      entries = paths.map do |path|
+        bytes = File.binread(File.join(@project, path))
+        { path: path, role: 'source', mode: File.stat(File.join(@project, path)).mode & 0o777,
+          byte_length: bytes.bytesize, sha256: Digest::SHA256.hexdigest(bytes), bytes: bytes }
+      end
+      manifest = { schema_version: 1, entries: entries, dependencies: [] }
+      manifest[:source_set_digest] = Legion::Extensions::Exec::Helpers::SourceManifest.new(document: manifest).source_set_digest
+      contract = Legion::JSON.dump({ schema_version: 1, checks: %w[rspec rubocop], rspec_example_ids: ['./spec/fixture_spec.rb[1:1]'],
+                                    rubocop_paths: %w[Gemfile lex-exec.gemspec lib/legion/extensions/exec/version.rb spec/fixture_spec.rb] })
+      binding = { project_ref: 'project', scope_ref: 'scope', operation_id: 'check', implementation_ref: 'artifact',
+                  source_set_digest: manifest[:source_set_digest], manifest: manifest, check_contract_ref: 'contract',
+                  check_contract_digest: Digest::SHA256.hexdigest(contract), check_contract: contract }
+      produced = described_class.new(path: @project).produce(binding: binding)
+      expect(produced).to include(success: true, status: :observed)
+      expect(produced[:report_bytes]).to eq(Legion::JSON.dump(produced[:report]))
+      expect(produced[:verification_expected][:execution_refs].uniq.size).to eq(2)
+      passed = produced.fetch(:report)
       expect(passed).to include(success: true)
       expect(passed[:rspec][:parsed]).to include(examples: 1, failures: 0, passed: true)
       expect(passed[:rubocop][:parsed]).to include(clean: true)
