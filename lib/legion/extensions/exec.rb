@@ -62,6 +62,7 @@ require 'legion/extensions/exec/helpers/checkout_identity'
 require 'legion/extensions/exec/runners/shell'
 require 'legion/extensions/exec/runners/git'
 require 'legion/extensions/exec/runners/bundler'
+require 'legion/extensions/exec/runners/project_report'
 require 'legion/extensions/exec/runners/filesystem'
 require 'legion/extensions/exec/client'
 

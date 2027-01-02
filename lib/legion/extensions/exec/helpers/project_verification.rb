@@ -21,6 +21,11 @@ module Legion
           include Legion::Logging::Helper
           include Legion::Settings::Helper
 
+          BINDING_KEYS = %i[
+            project_ref scope_ref operation_id implementation_ref source_set_digest check_contract_ref check_contract_digest
+          ].freeze
+          CHECKS = %w[rspec rubocop].freeze
+
           def initialize(path:, **)
             @path = path
             @requested_path = path
@@ -61,6 +66,12 @@ module Legion
           rescue IOError, SystemCallError => e
             handle_exception(e, level: :warn, operation: :verify_project)
             { success: false, error: :verification_unavailable }
+          end
+
+          def produce(binding:, **)
+            return { success: false, status: :unavailable, reason: :disabled } if settings[:enabled] == false
+
+            normalize(report: call(binding: binding), binding: binding)
           end
 
           def valid_binding?
@@ -274,6 +285,78 @@ module Legion
           rescue IOError, SystemCallError => e
             handle_exception(e, level: :warn, operation: :project_lint_location)
             nil
+          end
+
+          private
+
+          def observed_report?(report:)
+            report.is_a?(Hash) && report[:schema_version] == 2 && report[:status] == :observed && report[:report].is_a?(Hash)
+          end
+
+          def normalize(report:, binding:)
+            if observed_report?(report: report)
+              normalize_observed(report: report, binding: binding)
+            else
+              incomplete(report: report)
+            end
+          end
+
+          def normalize_observed(report:, binding:)
+            expected = expected(report: report, binding: binding)
+            if expected
+              normalize_complete(report: report, expected: expected)
+            else
+              incomplete(report: report, reason: :invalid_report_binding)
+            end
+          end
+
+          def normalize_complete(report:, expected:)
+            canonical = report.slice(:schema_version, *BINDING_KEYS, :executions, :report)
+            if report[:report_digest] == Legion::Extensions::Exec::Helpers::SourceManifest.digest(value: canonical)
+              {
+                success:               true,
+                status:                :observed,
+                report:                report,
+                report_bytes:          json_dump(report),
+                report_digest:         report[:report_digest],
+                verification_expected: expected
+              }
+            else
+              incomplete(report: report, reason: :invalid_report_digest)
+            end
+          end
+
+          def expected(report:, binding:)
+            return unless binding_matches?(report: report, binding: binding)
+
+            execution_refs = execution_refs(report: report)
+            return unless execution_refs
+
+            report.slice(*BINDING_KEYS).merge(checks: CHECKS, execution_refs: execution_refs, report_digest: report[:report_digest])
+          end
+
+          def binding_matches?(report:, binding:)
+            binding.is_a?(Hash) && BINDING_KEYS.all? { |key| report[key] == binding[key] }
+          end
+
+          def execution_refs(report:)
+            executions = report[:executions]
+            return unless executions.is_a?(Array) && executions.map { |execution| execution[:check] } == CHECKS
+            return unless executions.all? { |execution| execution.is_a?(Hash) && execution[:started] == true && execution[:terminal] == true }
+
+            references = executions.map { |execution| execution[:start_id] }
+            return unless references.all? { |reference| reference.is_a?(String) && !reference.empty? } &&
+                          references.uniq.size == references.size
+
+            references
+          end
+
+          def incomplete(report:, reason: nil)
+            {
+              success: false,
+              status:  report.is_a?(Hash) && report[:status] == :unavailable ? :unavailable : :unassessed,
+              reason:  reason || report&.[](:reason) || report&.[](:error) || :report_unavailable
+            }
           end
         end
       end
