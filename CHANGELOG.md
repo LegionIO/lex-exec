@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.28] - 2027-01-01
+
+### Added
+- Add the registered local-only `ProjectReport.verify` runner for an approved local caller to normalize a complete bound project-verification report into exact report bytes, its canonical Exec digest, and ordered parent execution references. The caller retains project-material storage and custody; this runner neither resolves project references nor writes a report store.
+
 ## [0.1.27] - 2026-12-31
 
 ### Fixed

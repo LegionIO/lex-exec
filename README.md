@@ -151,6 +151,21 @@ report fails the check. The two checks share
 `extensions.exec.verification.timeout_seconds` (300 seconds).
 `extensions.exec.verification.report_bytes` defaults to 16,777,216 per file.
 
+### Bound report adapter
+
+`Legion::Extensions::Exec::Runners::ProjectReport#verify(path:, binding:, **)`
+is the registered local-only adapter for an already approved local caller. It
+uses the same bound `ProjectVerification` checks and returns the complete
+schema-2 report, exact `Legion::JSON.dump` bytes, the canonical Exec
+`report_digest`, and `verification_expected` binding with ordered parent `start_id`
+references. The caller is responsible for committing those bytes to its own
+ordinary project-material slot and obtaining its material reference/digest.
+
+The runner is explicitly `remote_invocable: false` and `mcp_exposed: false`:
+paths, source manifests, and check-contract bytes remain local inputs and are
+never RabbitMQ business arguments. It has no project-store lookup or write
+behavior, and an incomplete or unassessed report yields no report bytes.
+
 ### Verified local file writes
 
 An authorized in-process caller can write one file in an explicitly selected,
